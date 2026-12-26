@@ -72,7 +72,7 @@ export function readDesign(saved: unknown): Design | undefined {
   if (d?.v !== 1 || !whole(d.seed, 2 ** 31) || !whole(d.picture, PICTURES.length) || !whole(d.pot, POTS.length)) return undefined;
   const design: Design = { v: 1, seed: d.seed, picture: d.picture, pot: d.pot };
   if (d.woven === undefined) return design;
-  const { kind, name, w, h, dyes } = d.woven;
+  const { kind, name, w, h, dyes }: Partial<Woven> = d.woven ?? {};
   const sound =
     (kind === 'word' || kind === 'photo') && typeof name === 'string' && name.length <= 24 &&
     whole(w, 161) && whole(h, 161) && w > 0 && h > 0 && typeof dyes === 'string' && dyes.length === w * h && /^[0-5]+$/.test(dyes);

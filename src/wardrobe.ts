@@ -1,6 +1,6 @@
-import type { Worn } from './cloth';
 import type { Mood } from './instruments';
-import type { Take } from './tape';
+import type { Take, Worn } from './model';
+import type { Link } from './share';
 
 /** A cloth put away, with its recording if it had one. */
 export interface Kept {
@@ -15,6 +15,8 @@ export interface Kept {
   mood: Mood;
   take?: Take;
   preview: Blob;
+  /** Set if it has been shared, and can still be taken down. */
+  link?: Link;
 }
 
 let opened: Promise<IDBDatabase> | undefined;

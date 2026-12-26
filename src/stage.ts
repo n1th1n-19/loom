@@ -1,4 +1,5 @@
-import { Cloth, type Worn } from './cloth';
+import { Cloth } from './cloth';
+import type { Worn } from './model';
 import { Renderer } from './renderer';
 
 const WEAVING_SECONDS = 5;

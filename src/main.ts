@@ -1,15 +1,19 @@
-import { Cloth, type Axis, type Cut, type Stain } from './cloth';
+import { Cloth } from './cloth';
 import { weavePhoto, weaveWord } from './custom';
 import { another, FIRST, nameOf, ofTheDay, type Design } from './design';
 import { DYE_NAMES, type DyeIndex } from './dyes';
+import type { Mood, Speed, Voice } from './instruments';
 import { clamp } from './math';
+import { Kind, type Axis, type Cut, type Stain } from './model';
+import { holdsPhoto, type Shared } from './pack';
 import { film, type Shape } from './film';
-import { Player, type Speed, type Tool } from './player';
+import { Player, type Tool } from './player';
 import { large, small } from './portrait';
 import { Shelf } from './shelf';
-import { Sound, type Mood, type Voice } from './sound';
+import { addressOf, fetchShared, share, ShareError, type Trouble } from './share';
+import { Sound } from './sound';
 import { Stage } from './stage';
-import { Kind, Tape } from './tape';
+import { Tape } from './tape';
 import { put, type Kept } from './wardrobe';
 import { Wind } from './wind';
 
@@ -40,10 +44,14 @@ const filming = find('filming', HTMLElement);
 const word = find('word', HTMLFormElement);
 const typed = find('typed', HTMLInputElement);
 const photo = find('photo', HTMLInputElement);
+const consent = find('consent', HTMLElement);
+const linked = find('linked', HTMLElement);
+const link = find('link', HTMLInputElement);
 const shape = find('shape', HTMLSelectElement);
 const status = find('tape', HTMLElement);
 const [again, listen, mute, rec, back, layer, keep, fold] = ['again', 'listen', 'sound', 'rec', 'back', 'layer', 'keep', 'fold'].map(button);
 const [today, picture, hang, movie, wardrobe] = ['today', 'picture', 'hang', 'film', 'open-wardrobe'].map(button);
+const [sharing, agree, decline, copy] = ['share', 'agree', 'decline', 'copy'].map(button);
 
 function start(stage: Stage, session: Partial<Session>): void {
   const { cloth, hand } = stage;
@@ -78,6 +86,12 @@ function start(stage: Stage, session: Partial<Session>): void {
   };
   const showMute = () => {
     mute.textContent = sound.muted ? 'Unmute' : 'Mute';
+  };
+
+  const unlink = () => {
+    linked.hidden = consent.hidden = true;
+    // The address in the bar should not promise a cloth that is no longer up.
+    if (location.search) history.replaceState(null, '', location.pathname);
   };
 
   stage.onWeave = () => {
@@ -197,6 +211,7 @@ function start(stage: Stage, session: Partial<Session>): void {
 
   // ---- the label
   const change = (design: Design) => {
+    unlink();
     if (tape.isPlaying && !tape.isRecording) tape.stop(false);
     tape.jot([Kind.cloth, design]);
     stage.hang({ design, stains: [], cuts: [] }, true);
@@ -221,7 +236,7 @@ function start(stage: Stage, session: Partial<Session>): void {
     if (!file) return;
     try {
       change(await weavePhoto(file));
-      hint.textContent = 'Your picture, woven here. It has not left this device.';
+      hint.textContent = 'Your picture, woven here. The photo itself has not left this device.';
       setFolded(true, false);
     } catch {
       hint.textContent = 'This browser could not read that file as a picture. Try a JPEG or PNG.';
@@ -236,15 +251,13 @@ function start(stage: Stage, session: Partial<Session>): void {
     e.preventDefault();
     void weaveFile(e.dataTransfer?.files[0]);
   });
-  for (const tab of tabs) {
-    tab.addEventListener('click', () => {
-      for (const each of tabs) {
-        const open = each === tab && each.getAttribute('aria-expanded') !== 'true';
-        each.setAttribute('aria-expanded', String(open));
-        find(each.getAttribute('aria-controls')!, HTMLElement).hidden = !open;
-      }
-    });
-  }
+  const showDrawer = (tab?: HTMLElement) => {
+    for (const each of tabs) {
+      each.setAttribute('aria-expanded', String(each === tab));
+      find(each.getAttribute('aria-controls')!, HTMLElement).hidden = each !== tab;
+    }
+  };
+  for (const tab of tabs) tab.addEventListener('click', () => showDrawer(tab.getAttribute('aria-expanded') === 'true' ? undefined : tab));
   for (const input of tools) input.addEventListener('change', () => hold(input.value as Tool));
   for (const input of dyes) {
     input.addEventListener('change', () => {
@@ -323,15 +336,17 @@ function start(stage: Stage, session: Partial<Session>): void {
 
   // ---- the wardrobe
   /** Put a cloth away as it looks on this screen. */
-  const putAway = async (name: string, shown: Cloth, take = tape.current) => {
+  const putAway = async (name: string, shown: Cloth, take = tape.current, link?: Kept['link']) => {
     const { worn, cols: n, rows: m } = shown;
     const kept: Kept = { id: crypto.randomUUID(), name, at: Date.now(), worn, n, m, mood: sound.mood, preview: await small(shown) };
     if (take) kept.take = take;
+    if (link) kept.link = link;
     await put(kept);
   };
   const shelf = new Shelf(find('wardrobe', HTMLDialogElement), ({ worn, n, m, mood: was, take }) => {
     if (tape.isRecording) tape.finish();
     if (player.listening) void player.listen(false);
+    unlink();
     tape.load(take);
     mood.value = sound.mood = was;
     stage.hang(cloth.fit(worn, n, m), false);
@@ -348,6 +363,79 @@ function start(stage: Stage, session: Partial<Session>): void {
     hang.disabled = false;
   });
   wardrobe.addEventListener('click', () => void shelf.show());
+
+  // ---- sharing
+  const TROUBLE: Record<Trouble, string> = {
+    missing: 'That cloth is not there. The link may be wrong, or it was taken down.',
+    busy: 'That was a lot of sharing. Wait a minute, then try again.',
+    large: 'This tune is too long to share. Record a shorter one.',
+    offline: 'The sharing server could not be reached. Check your connection, then try again.',
+  };
+  const explain = (error: unknown) => TROUBLE[error instanceof ShareError ? error.trouble : 'offline'];
+  const current = (): Shared => ({ worn: cloth.worn, n: cloth.cols, m: cloth.rows, mood: sound.mood, speed: player.speed, voice: sound.voice, take: tape.current });
+
+  const copyLink = () =>
+    navigator.clipboard.writeText(link.value).then(
+      () => tape.say('Link copied.'),
+      () => {
+        link.select();
+        tape.say('Copy the link above.');
+      },
+    );
+  const send = async () => {
+    consent.hidden = true;
+    sharing.disabled = true;
+    const what = current();
+    try {
+      tape.say('Sharing.');
+      const made = await share(what);
+      link.value = addressOf(made.id);
+      linked.hidden = false;
+      await copyLink();
+      // Keep it, because the key to take the link down lives in the wardrobe.
+      const shown = new Cloth();
+      shown.resize(cloth.width, cloth.height);
+      shown.wear(shown.fit(what.worn, what.n, what.m));
+      shown.weave();
+      shown.advance(performance.now(), true);
+      await putAway(nameOf(what.worn.design), shown, what.take, made).then(
+        () => tape.say(`${tape.message} ${what.take ? 'It opens this cloth, with your tune.' : 'It opens this cloth.'} You can take it down in the wardrobe.`),
+        () => tape.say(`${tape.message} This browser could not keep the key, so the link cannot be taken down from here.`),
+      );
+    } catch (error) {
+      tape.say(explain(error));
+    }
+    sharing.disabled = false;
+  };
+  sharing.addEventListener('click', () => {
+    linked.hidden = true;
+    if (!holdsPhoto(current())) return void send();
+    consent.hidden = false;
+    agree.focus();
+  });
+  agree.addEventListener('click', () => void send());
+  decline.addEventListener('click', () => {
+    consent.hidden = true;
+    sharing.focus();
+  });
+  copy.addEventListener('click', () => void copyLink());
+
+  const openLink = async (id: string) => {
+    hint.textContent = 'Fetching the cloth you were sent.';
+    try {
+      const { worn, n, m, take, ...rest } = await fetchShared(id);
+      tape.load(take, true);
+      mood.value = sound.mood = rest.mood;
+      speed.value = player.speed = rest.speed;
+      voice.value = sound.voice = rest.voice;
+      stage.hang(cloth.fit(worn, n, m), true);
+      void sound.gather();
+      hint.textContent = `${nameOf(worn.design)}, a cloth shared with you.${take ? ' Press Play back to hear its tune.' : ' Drag across the threads to play it.'}`;
+      if (take) showDrawer(tabs[2]);
+    } catch (error) {
+      hint.textContent = explain(error);
+    }
+  };
   fold.addEventListener('click', () => setFolded(!panel.hidden));
 
   // ---- begin
@@ -362,6 +450,9 @@ function start(stage: Stage, session: Partial<Session>): void {
   stage.hang({ design: session.design ?? FIRST, stains: session.log ?? [], cuts: session.cuts ?? [] }, !session.design);
   stage.open();
   void sound.gather();
+
+  const sent = new URLSearchParams(location.search).get('c');
+  if (sent) void openLink(sent);
 
   // The one take that earlier versions kept moves into the wardrobe, once.
   const old = tape.current;

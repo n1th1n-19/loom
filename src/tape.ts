@@ -1,36 +1,13 @@
-import type { Axis, Cloth, Cut, Stain, Worn } from './cloth';
-import { readDesign, same, type Design } from './design';
-import type { DyeIndex } from './dyes';
-import { wav, type Mood, type Note, type Part, type Sound } from './sound';
+import type { Cloth } from './cloth';
+import { readDesign, same } from './design';
+import { Kind, LONGEST_TAKE_MS, MAX_EVENTS, type Cut, type Happening, type Stain, type Take, type TapeEvent, type Worn } from './model';
+import { wav, type Note, type Part, type Sound } from './sound';
 import type { Stage } from './stage';
-
-/** These numbers are in saved takes. Add new ones, but never change one. */
-export const Kind = { note: 0, shake: 1, dye: 2, cloth: 3, cut: 4, mend: 5 } as const;
-
-/** What happened, without when. Places are fractions of the cloth, so a take fits any screen. */
-export type Happening =
-  | [kind: typeof Kind.note, part: Part, n: number, volume: number, pan: number, mood?: Mood]
-  | [kind: typeof Kind.shake, axis: Axis, thread: number, force: number]
-  | [kind: typeof Kind.dye, axis: Axis, thread: number, along: number, dye: DyeIndex]
-  | [kind: typeof Kind.cloth, design: Design]
-  | [kind: typeof Kind.cut | typeof Kind.mend, axis: Axis, thread: number, along: number];
-export type TapeEvent = [at: number, ...Happening];
-
-/** A performance, and the cloth it began on, so that playing it back repaints the picture. */
-export interface Take extends Worn {
-  ev: TapeEvent[];
-  ms: number;
-  /** Columns and rows of the cloth when it was recorded. */
-  n: number;
-  m: number;
-}
 
 interface Recording extends Omit<Take, 'ms'> { began: number; over: boolean }
 interface Playing { next: number; began: number; timer: number }
 
 const STORE = 'loom-take';
-const LIMIT_MS = 180_000;
-const MAX_EVENTS = 20_000;
 const LEAD_IN_MS = 150;
 const AHEAD_MS = 60;
 /** A start time that never arrives: the clock waits for the recordings to load. */
@@ -127,11 +104,11 @@ export class Tape {
     return this.take;
   }
 
-  /** Put another take on, or none. */
-  load(take?: Take): void {
+  /** Put another take on, or none. A borrowed one plays, but does not replace the viewer's own in storage. */
+  load(take?: Take, borrowed = false): void {
     this.stop(false);
     this.take = take;
-    this.save();
+    if (!borrowed) this.save();
     this.changed();
   }
 
@@ -180,7 +157,7 @@ export class Tape {
   finish(): void {
     const done = this.recording;
     if (!done) return;
-    const ms = Math.min(LIMIT_MS, performance.now() - done.began);
+    const ms = Math.min(LONGEST_TAKE_MS, performance.now() - done.began);
     this.recording = undefined;
     if (done.over) this.stop(false);
     if (!done.ev.length) {
@@ -249,7 +226,7 @@ export class Tape {
     clearTimeout(this.ticker);
     const now = performance.now();
     const { recording, playing, take } = this;
-    if (recording && now - recording.began >= LIMIT_MS) return this.finish();
+    if (recording && now - recording.began >= LONGEST_TAKE_MS) return this.finish();
     if (recording) this.say(`${recording.over ? 'Adding a layer' : 'Recording'}, ${clock(now - recording.began)}`);
     else if (playing && take) this.say(`${clock(Math.min(now - playing.began, take.ms))} of ${clock(take.ms)}`);
     else this.say(take ? `Your take: ${clock(take.ms)}` : '');

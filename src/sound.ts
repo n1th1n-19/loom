@@ -1,10 +1,8 @@
-import { choose, type InstrumentName, type Mood, type Part, type PeopleName } from './instruments';
+import { choose, type InstrumentName, type Mood, type Part, type PeopleName, type Voice } from './instruments';
 import { clamp } from './math';
 import { clipsOf, gather } from './recordings';
 
-export type { Mood, Part } from './instruments';
-/** What the viewer picks from the menu. */
-export type Voice = InstrumentName | 'people' | 'band';
+export type { Mood, Part, Voice } from './instruments';
 
 /** A note without a mood is calm. */
 export interface Note { part: Part; n: number; volume: number; pan: number; mood?: Mood }

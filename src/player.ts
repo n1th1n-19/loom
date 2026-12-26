@@ -1,9 +1,10 @@
-import type { Axis } from './cloth';
 import { Dye, type DyeIndex } from './dyes';
+import type { Speed } from './instruments';
 import { clamp } from './math';
+import { Kind, type Axis } from './model';
 import type { Part, Sound } from './sound';
 import type { Stage } from './stage';
-import { Kind, type Tape } from './tape';
+import type { Tape } from './tape';
 
 /** Who joins in when the cloth plays itself. */
 const ACCOMPANIMENT = {
@@ -14,8 +15,7 @@ const ACCOMPANIMENT = {
 const STEPS = 48;
 const HUM_MS = 5000;
 /** Milliseconds for each step when the cloth plays itself. */
-export const SPEEDS = { slow: 280, normal: 190, fast: 125 } as const;
-export type Speed = keyof typeof SPEEDS;
+const SPEEDS: Record<Speed, number> = { slow: 280, normal: 190, fast: 125 };
 
 /** What is in the hand. */
 export type Tool = 'hand' | 'scissors' | 'needle';

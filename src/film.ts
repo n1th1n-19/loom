@@ -1,7 +1,8 @@
 import { Cloth } from './cloth';
+import type { Take } from './model';
 import { Renderer } from './renderer';
 import type { Sound } from './sound';
-import { notesOf, perform, type Take } from './tape';
+import { notesOf, perform } from './tape';
 
 const FPS = 30;
 /** How long to stay after the last note, while it rings. */

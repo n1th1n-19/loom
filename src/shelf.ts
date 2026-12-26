@@ -1,3 +1,4 @@
+import { addressOf, takeDown } from './share';
 import { list, put, remove, type Kept } from './wardrobe';
 
 const LONGEST_NAME = 40;
@@ -115,6 +116,39 @@ export class Shelf {
     });
 
     card.append(open, name, row);
+    if (kept.link) card.append(this.shared(kept));
     return card;
+  }
+
+  /** Copy a shared cloth's link again, or take it down. */
+  private shared(kept: Kept): HTMLElement {
+    const row = document.createElement('div');
+    row.className = 'flex items-center justify-between gap-2';
+    const [copy, down] = ['Copy link', 'Take link down'].map((text) => {
+      const button = document.createElement('button');
+      [button.type, button.className, button.textContent] = ['button', 'action', text];
+      return button;
+    });
+    copy.addEventListener('click', () =>
+      navigator.clipboard.writeText(addressOf(kept.link!.id)).then(
+        () => (this.note.textContent = 'Link copied.'),
+        () => (this.note.textContent = addressOf(kept.link!.id)),
+      ),
+    );
+    down.addEventListener('click', async () => {
+      down.disabled = true;
+      try {
+        await takeDown(kept.link!);
+        delete kept.link;
+        await put(kept);
+        row.remove();
+        this.note.textContent = 'The link is down. It can take a minute to stop working everywhere.';
+      } catch {
+        down.disabled = false;
+        this.note.textContent = 'The link could not be taken down. Check your connection, then try again.';
+      }
+    });
+    row.append(copy, down);
+    return row;
   }
 }

@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "loom-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "loom-api.daystack.space", "custom_domain": true }],
+  // Nothing is logged about who shares or opens a cloth.
+  "observability": { "enabled": false },
+  "vars": { "SITE": "https://loom.daystack.space" },
+  // No id: the first deploy makes the store, then writes its id here.
+  "kv_namespaces": [{ "binding": "CLOTHS" }],
+  "ratelimits": [
+    { "name": "SHARING", "namespace_id": "4101", "simple": { "limit": 10, "period": 60 } },
+    { "name": "OPENING", "namespace_id": "4102", "simple": { "limit": 120, "period": 60 } }
+  ]
+}

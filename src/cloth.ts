@@ -2,24 +2,12 @@ import { drawn } from './custom';
 import { Dye, POTS, type DyeIndex, type Pot, type Rgb } from './dyes';
 import { clamp, seeded } from './math';
 import { FIRST, type Design } from './design';
+import { MAX_STAINS, type Axis, type Cut, type Stain, type Worn } from './model';
 import { picture } from './pictures';
-
-/** 0 is an upright thread (warp), 1 a crossing thread (weft). */
-export type Axis = 0 | 1;
-
-/** One drop of dye: which way the thread runs, which thread, how far along it, and the colour. */
-export type Stain = [axis: Axis, thread: number, along: number, dye: DyeIndex];
-
-/** A snip: which thread, where along it, and whether it has been sewn up again with gold. */
-export type Cut = [axis: Axis, thread: number, along: number, mended: 0 | 1];
-
-/** A cloth with everything the viewer has done to it. */
-export interface Worn { design: Design; stains: Stain[]; cuts: Cut[] }
 
 interface Shake { axis: Axis; thread: number; since: number; size: number; speed: number }
 interface Bleed { axis: Axis; thread: number; along: number; dye: DyeIndex; since: number; was: Uint8Array }
 
-const MAX_STAINS = 3000;
 const SHAKE_SECONDS = 1.8;
 const BLEED_MS = 1600;
 /** How near a hole the needle must pass to sew it, in crossings. */

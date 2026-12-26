@@ -142,7 +142,21 @@
             <button id="picture" type="button" class="action">Save picture</button>
             <button id="hang" type="button" class="action">Keep this cloth</button>
           </div>
-          <button id="open-wardrobe" type="button" class="action">Open the wardrobe</button>
+          <div class="flex justify-between gap-2.5">
+            <button id="open-wardrobe" type="button" class="action">Wardrobe</button>
+            <button id="share" type="button" class="action">Share a link</button>
+          </div>
+          <div id="consent" hidden>
+            <p class="my-1">Your photo stays here. The woven version will be uploaded, and anyone with the link can see it.</p>
+            <div class="flex justify-between gap-2.5">
+              <button id="agree" type="button" class="action">Share the weave</button>
+              <button id="decline" type="button" class="action">Don't share</button>
+            </div>
+          </div>
+          <div id="linked" class="flex items-center gap-2" hidden>
+            <input id="link" readonly aria-label="Link to this cloth" class="choice text-sm" />
+            <button id="copy" type="button" class="action">Copy</button>
+          </div>
         </section>
 
         <p id="tape" role="status" class="text-sm empty:hidden"></p>

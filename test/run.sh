@@ -7,9 +7,12 @@ out=$(mktemp -d)
 if [ -z "$SITE" ]; then
   pnpm exec vite preview --port "$port" --strictPort > "$out/server" 2>&1 &
   server=$!
-  for _ in {1..25}; do curl -s -o /dev/null "$site" && break; sleep 0.2; done
+  # The sharing server, with an empty store that is thrown away afterwards.
+  (cd worker && exec pnpm exec wrangler dev --port 8787 --var SITE:http://localhost --persist-to "$out.store" < /dev/null) > "$out.api" 2>&1 &
+  api=$!
+  for _ in {1..75}; do curl -s -o /dev/null "$site" && curl -s -o /dev/null http://localhost:8787/ && break; sleep 0.2; done
 fi
-trap '[ -n "$server" ] && kill "$server" 2>/dev/null; rm -rf "$out"' EXIT
+trap '[ -n "$server" ] && kill "$server" "$api" 2>/dev/null; rm -rf "$out" "$out.store" "$out.api"' EXIT
 
 ab() { timeout 90 agent-browser "$@"; }
 # page <name> <width> <height> <script> [what to run before loading the page again] [address ending]
@@ -38,15 +41,15 @@ $(cat "test/$4")
 
 old='localStorage.setItem("loom-take",JSON.stringify({ev:[[100,0,"harp",3,0.5,0],[200,0,"box",5,0.5,0],[300,0,"drums",0,0.6,0],[400,1,0,0.5,1],[500,2,0,0.5,0.5,2],[900,3,30],[1000,0,"flute",7,0.7,0],[1100,0,"choir",4,0.4,0],[1200,0,"hum",0,0.9,0]],ms:1700,seed:19,log:[[0,40,30,1]],n:200,m:140}))'
 jobs=()
-if [ -z "$SITE" ]; then node test/cloths.mjs > "$out/cloths" 2>&1 & jobs+=($!); fi
+if [ -z "$SITE" ]; then { node test/cloths.mjs || echo "FAIL it stopped with an error"; } > "$out/cloths" 2>&1 & jobs+=($!); fi
 # Four browsers at a time. Any more, and the timings suffer.
 { page recorder 1000 700 recorder.js; page instruments 800 600 instruments.js; } & jobs+=($!)
 { page old-take 390 844 old-take.js "$old"; page tools 1000 700 tools.js; } & jobs+=($!)
 { page wind 800 600 wind.js; page keep 700 500 keep.js; } & jobs+=($!)
-page still 800 600 wind.js "" "?still" & jobs+=($!)
+{ page still 800 600 wind.js "" "?still"; page share 800 600 share.js; [ -n "$SITE" ] || { node test/server.mjs || echo "FAIL it stopped with an error"; } > "$out/server-api" 2>&1; } & jobs+=($!)
 wait "${jobs[@]}"
-[ -n "$SITE" ] || parts=cloths
-parts="$parts recorder old-take instruments tools wind still keep"
+[ -n "$SITE" ] || parts="cloths server-api"
+parts="$parts recorder old-take instruments tools wind still keep share"
 failed=0
 for part in $parts; do
   echo "== $part"

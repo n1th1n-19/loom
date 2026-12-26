@@ -1,0 +1,16 @@
+{
+  "name": "loom-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787 --var SITE:http://localhost",
+    "check": "tsc",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261223.1",
+    "typescript": "^7.1.2",
+    "wrangler": "^4.177.0"
+  },
+  "pnpm": { "onlyBuiltDependencies": ["esbuild", "workerd"] }
+}

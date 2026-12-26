@@ -52,7 +52,22 @@ The cross on the label folds the controls away to a menu icon. Click the icon to
 - **Save picture** draws the cloth at up to 4096 pixels, for a wall or a print.
 - **Keep this cloth** hangs it in the wardrobe with its take. Open, rename or delete it there.
 
+- **Share a link** uploads the cloth, with its dye, holes and take, and copies a link that opens it on any screen. For a photo it asks first, and sends only the woven version, never the photo. **Take link down** is in the wardrobe.
+
 Your latest take stays in this browser, and recording a new one replaces it. So keep the ones you like in the wardrobe, which is also in this browser only.
+
+## The sharing server
+
+`worker/` is a small [Cloudflare Worker](https://developers.cloudflare.com/workers/) that keeps shared cloths. It has no accounts and logs nothing. Everything else in Loom works without it.
+
+```sh
+cd worker
+pnpm install
+pnpm dev                # run it here, for a site on localhost
+pnpm wrangler deploy    # put it online
+```
+
+To host your own, change the two addresses in `worker/wrangler.jsonc` and the one in `src/share.ts`. To remove someone's cloth from yours, run `pnpm wrangler kv key delete <id> --binding CLOTHS --remote`.
 
 ## How it works
 
@@ -70,6 +85,8 @@ TypeScript in strict mode, Tailwind CSS 4 and Vite. The only other code is [Medi
 | `design.ts` | What makes a cloth itself: its picture, dyes and seed, in a form that can be saved |
 | `custom.ts` | Weaves words and photos |
 | `wardrobe.ts`, `shelf.ts` | Keep cloths in the browser, and show them |
+| `model.ts`, `pack.ts` | The data of a cloth and a take, and the checked format they are shared in |
+| `share.ts` | Talks to the sharing server |
 | `portrait.ts`, `film.ts` | Save large pictures and videos |
 | `wind.ts` | Plays the cloth when nobody else does |
 | `instruments.ts` | Picks the recording for each note, and shifts it to the right pitch |
@@ -82,7 +99,7 @@ To add a picture, write its function in `pictures.ts` and add it to the end of `
 
 ## Test it
 
-`pnpm build && pnpm test` checks the built site in a real browser: recording and playback, old recordings, cutting and mending, the wind, the wardrobe, saved pictures and videos, and the pitch and loudness of every instrument. It takes about a minute. It needs [agent-browser](https://www.npmjs.com/package/agent-browser).
+`pnpm build && pnpm test` checks the built site in a real browser: recording and playback, old recordings, cutting and mending, the wind, the wardrobe, saved pictures and videos, sharing and its server, and the pitch and loudness of every instrument. It takes about a minute. Run `pnpm install` in `worker/` first. It needs [agent-browser](https://www.npmjs.com/package/agent-browser).
 
 ## Credits
 

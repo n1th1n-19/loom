@@ -1,8 +1,18 @@
-/** Instruments the viewer can choose. Each is a folder in recordings/. */
-export type InstrumentName = 'harp' | 'kalimba' | 'box' | 'flute' | 'cello' | 'drums';
+/** Shared cloths remember places in these lists. Add to the end only. */
+export const PARTS = ['harp', 'kalimba', 'box', 'flute', 'cello', 'drums', 'choir', 'body', 'hum'] as const;
+export const MOODS = ['calm', 'bright', 'sad', 'mysterious'] as const;
+export const SPEED_NAMES = ['slow', 'normal', 'fast'] as const;
+/** What the viewer picks from the menu. */
+export const VOICES = ['harp', 'people', 'kalimba', 'box', 'flute', 'cello', 'drums', 'band'] as const;
+
+/** Each part is a folder in recordings/. */
+export type Part = (typeof PARTS)[number];
+export type Mood = (typeof MOODS)[number];
+export type Speed = (typeof SPEED_NAMES)[number];
+export type Voice = (typeof VOICES)[number];
 /** Recorded people: a choir on the scale, claps and stomps, and one hummed tune. */
 export type PeopleName = 'choir' | 'body' | 'hum';
-export type Part = InstrumentName | PeopleName;
+export type InstrumentName = Exclude<Part, PeopleName>;
 
 /** Octaves above the written note. `box` was a music box, and is now a glockenspiel. */
 const RAISED: Partial<Record<Part, number>> = { kalimba: 1, flute: 1, box: 2 };
@@ -11,13 +21,12 @@ const RAISED: Partial<Record<Part, number>> = { kalimba: 1, flute: 1, box: 2 };
 const SHORT_FROM = 0.6;
 
 /** Five steps to the octave, in semitones. Every one has a fifth, so the bass and choir always agree with it. */
-const SCALES = {
+const SCALES: Record<Mood, readonly number[]> = {
   calm: [0, 3, 5, 7, 10],
   bright: [0, 2, 4, 7, 9],
   sad: [0, 2, 3, 7, 8],
   mysterious: [0, 1, 5, 7, 10],
-} as const;
-export type Mood = keyof typeof SCALES;
+};
 
 /** A place on the scale as a MIDI note, rising from a low G. */
 export const noteAt = (n: number, mood: Mood): number => 43 + Math.floor(n / 5) * 12 + SCALES[mood][n % 5];
