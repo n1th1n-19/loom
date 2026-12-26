@@ -1,6 +1,7 @@
 import { Dye, POTS, type DyeIndex, type Pot, type Rgb } from './dyes';
 import { clamp, seeded } from './math';
-import { FIRST_SEED, picture } from './pictures';
+import { FIRST, type Design } from './design';
+import { picture } from './pictures';
 
 /** 0 is an upright thread (warp), 1 a crossing thread (weft). */
 export type Axis = 0 | 1;
@@ -34,7 +35,7 @@ export class Cloth {
   pitch = 1;
   cols = 0;
   rows = 0;
-  seed = FIRST_SEED;
+  design: Design = FIRST;
   stains: Stain[] = [];
   /** The one yellow upright thread. */
   gold = 0;
@@ -73,10 +74,10 @@ export class Cloth {
   }
 
   weave(): void {
-    const { cols, rows, pitch, width, height, seed } = this;
-    this.pot = POTS[seed === FIRST_SEED ? 0 : Math.floor(seed / 12) % POTS.length];
-    const r = seeded(seed);
-    const dyeAt = picture(seed, r);
+    const { cols, rows, pitch, width, height, design } = this;
+    this.pot = POTS[design.pot];
+    const r = seeded(design.seed);
+    const dyeAt = picture(design, r);
     const unit = Math.min(width, height);
     this.warp = new Uint8Array(cols * rows * 4);
     this.weft = new Uint8Array(cols * rows * 4);

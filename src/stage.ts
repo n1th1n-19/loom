@@ -1,4 +1,5 @@
 import { Cloth, type Stain } from './cloth';
+import type { Design } from './design';
 import { Renderer } from './renderer';
 
 const WEAVING_SECONDS = 5;
@@ -83,8 +84,8 @@ export class Stage {
   }
 
   /** Put up a cloth. A fresh one weaves itself; otherwise it appears finished. */
-  hang(seed: number, stains: Stain[], fresh: boolean): void {
-    this.cloth.seed = seed;
+  hang(design: Design, stains: Stain[], fresh: boolean): void {
+    this.cloth.design = design;
     this.cloth.stains = stains;
     this.begun = fresh ? performance.now() : FINISHED;
     if (!this.cloth.width) return;

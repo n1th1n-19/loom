@@ -1,7 +1,8 @@
 import type { Axis, Stain } from './cloth';
+import { readDesign, same, type Design } from './design';
 import type { DyeIndex } from './dyes';
 import { clamp } from './math';
-import { isPeople, type Part, type Sound } from './sound';
+import type { Part, Sound } from './sound';
 import type { Stage } from './stage';
 
 export const Kind = { note: 0, shake: 1, dye: 2, cloth: 3 } as const;
@@ -11,14 +12,14 @@ export type Happening =
   | [kind: typeof Kind.note, part: Part, n: number, volume: number, pan: number]
   | [kind: typeof Kind.shake, axis: Axis, thread: number, force: number]
   | [kind: typeof Kind.dye, axis: Axis, thread: number, along: number, dye: DyeIndex]
-  | [kind: typeof Kind.cloth, seed: number];
+  | [kind: typeof Kind.cloth, design: Design];
 type TapeEvent = [at: number, ...Happening];
 
 /** A performance, and the cloth it began on, so that playing it back repaints the picture. */
 interface Take {
   ev: TapeEvent[];
   ms: number;
-  seed: number;
+  design: Design;
   log: Stain[];
   /** Columns and rows of the cloth when it was recorded. */
   n: number;
@@ -43,14 +44,27 @@ const clock = (ms: number): string => {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 };
 
+/** Takes from the first version kept a seed where there is now a design. */
+type SavedTake = Omit<Take, 'design'> & { design?: unknown; seed?: number };
+
 function restore(): Take | undefined {
   try {
-    const saved = JSON.parse(localStorage.getItem(STORE) ?? 'null') as Take | null;
-    return saved?.ev?.length && saved.ms > 0 ? saved : undefined;
+    const saved = JSON.parse(localStorage.getItem(STORE) ?? 'null') as SavedTake | null;
+    const design = readDesign(saved?.design ?? saved?.seed);
+    if (!saved?.ev?.length || !(saved.ms > 0) || !design) return undefined;
+    const { ms, log, n, m } = saved;
+    const ev = saved.ev.flatMap((e): TapeEvent[] => {
+      if (e[1] !== Kind.cloth) return [e];
+      const next = readDesign(e[2]);
+      return next ? [[e[0], Kind.cloth, next]] : [];
+    });
+    return { ev, ms, design, log, n, m };
   } catch {
     return undefined;
   }
 }
+
+const partsOf = (take: Take): Part[] => [...new Set(take.ev.flatMap((e) => (e[1] === Kind.note ? [e[2]] : [])))];
 
 export class Tape {
   loop = false;
@@ -64,7 +78,7 @@ export class Tape {
   private recording?: Recording;
   private playing?: Playing;
   /** The viewer's own cloth, put back when playback ends. */
-  private kept?: { seed: number; stains: Stain[] };
+  private kept?: { design: Design; stains: Stain[] };
   private ticker = 0;
   private readonly stage: Stage;
   private readonly sound: Sound;
@@ -95,14 +109,14 @@ export class Tape {
 
   /** Dye added by hand during playback stays on the viewer's own cloth. */
   keep(stain: Stain): void {
-    if (this.kept?.seed === this.stage.cloth.seed) this.kept.stains.push([...stain]);
+    if (this.kept && same(this.kept.design, this.stage.cloth.design)) this.kept.stains.push([...stain]);
   }
 
   record(over = false): void {
     this.stop();
     this.sound.wake();
-    const { seed, stains, cols, rows } = this.stage.cloth;
-    this.recording = { began: performance.now(), over, ev: [], seed, log: copy(stains), n: cols, m: rows };
+    const { design, stains, cols, rows } = this.stage.cloth;
+    this.recording = { began: performance.now(), over, ev: [], design, log: copy(stains), n: cols, m: rows };
     if (over) void this.play();
     else this.changed();
   }
@@ -125,7 +139,7 @@ export class Tape {
     const ev = [...(under?.ev ?? []), ...done.ev].sort((a, b) => a[0] - b[0]).slice(0, MAX_EVENTS);
     this.take = under
       ? { ...under, ev, ms: Math.max(under.ms, ms) }
-      : { ev, ms: ms - lead, seed: done.seed, log: done.log, n: done.n, m: done.m };
+      : { ev, ms: ms - lead, design: done.design, log: done.log, n: done.n, m: done.m };
     try {
       localStorage.setItem(STORE, JSON.stringify(this.take));
     } catch {
@@ -142,9 +156,9 @@ export class Tape {
     const playing: Playing = { next: 0, began: NOT_YET, timer: 0 };
     this.playing = playing;
     this.changed();
-    if (take.ev.some((e) => e[1] === Kind.note && isPeople(e[2]))) await this.sound.gather();
+    await this.sound.gather(partsOf(take));
     if (this.playing !== playing) return;
-    this.kept = { seed: this.stage.cloth.seed, stains: copy(this.stage.cloth.stains) };
+    this.kept = { design: this.stage.cloth.design, stains: copy(this.stage.cloth.stains) };
     this.onRoll();
     this.rewind(take);
     playing.began = performance.now() + 120;
@@ -160,7 +174,7 @@ export class Tape {
     this.playing = undefined;
     const { kept } = this;
     this.kept = undefined;
-    if (kept && putBack) this.stage.hang(kept.seed, kept.stains, false);
+    if (kept && putBack) this.stage.hang(kept.design, kept.stains, false);
     this.changed();
   }
 
@@ -198,12 +212,12 @@ export class Tape {
     return clamp(Math.round(fraction * n), 0, n - 1);
   }
 
-  private rewind({ seed, log, n, m }: Take): void {
+  private rewind({ design, log, n, m }: Take): void {
     const stains = log.map(([axis, thread, along, dye]): Stain => {
       const [threads, length] = axis ? [m, n] : [n, m];
       return [axis, this.place(axis, thread / threads), this.place(axis ? 0 : 1, along / length), dye];
     });
-    this.stage.hang(seed, stains, false);
+    this.stage.hang(design, stains, false);
   }
 
   private reel(take: Take, playing: Playing): void {

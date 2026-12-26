@@ -5,6 +5,12 @@ import type { Part, Sound } from './sound';
 import type { Stage } from './stage';
 import { Kind, type Tape } from './tape';
 
+/** Who joins in when the cloth plays itself. */
+const ACCOMPANIMENT = {
+  band: ['cello', 'choir', 'body', 'drums'],
+  other: ['cello', 'choir', 'body'],
+} as const satisfies Record<string, readonly Part[]>;
+
 const STEPS = 48;
 const STEP_MS = 190;
 const HUM_MS = 5000;
@@ -27,6 +33,9 @@ export class Player {
   onListen: () => void = () => {};
 
   private step = 0;
+  private reading = false;
+  /** Counts each time the reading starts, so that an older start can tell it is out of date. */
+  private readings = 0;
   private timer = 0;
   private lastNote = -1;
   private lastAt = 0;
@@ -42,7 +51,7 @@ export class Player {
   }
 
   get listening(): boolean {
-    return this.timer !== 0;
+    return this.reading;
   }
 
   /** Dip the hand in a dye that will show here. Near the yellow thread, that is always yellow. */
@@ -89,14 +98,18 @@ export class Player {
     [0, 4, 7, 10, 12].forEach((n, k) => this.play(n, 0.45, k * 0.2 - 0.4, k * 0.13));
   }
 
-  listen(on: boolean): void {
+  async listen(on: boolean): Promise<void> {
     clearTimeout(this.timer);
-    this.timer = 0;
-    if (on) {
-      this.sound.wake();
-      this.step = 0;
-      this.read();
-    }
+    this.reading = on;
+    this.onListen();
+    if (!on) return;
+    this.step = 0;
+    this.sound.wake();
+    const reading = ++this.readings;
+    const ready = await this.sound.gather([...this.sound.players, ...ACCOMPANIMENT[this.sound.voice === 'band' ? 'band' : 'other']]);
+    if (!this.reading || reading !== this.readings) return;
+    if (ready) return this.read();
+    this.reading = false;
     this.onListen();
   }
 

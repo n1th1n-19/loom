@@ -5,6 +5,7 @@ export const Dye = { madder: 0, rose: 1, indigo: 2, sky: 3, linen: 4, weld: 5 } 
 export type DyeIndex = (typeof Dye)[keyof typeof Dye];
 export type Pot = readonly [Rgb, Rgb, Rgb, Rgb, Rgb, Rgb];
 
+/** Add new ones at the end only: saved cloths remember their place in this list. */
 export const POTS: readonly Pot[] = [
   // madder and indigo
   [[172, 38, 40], [219, 122, 104], [30, 45, 98], [104, 142, 178], [232, 218, 186], [250, 196, 30]],

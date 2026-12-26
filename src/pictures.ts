@@ -1,4 +1,5 @@
 import { Dye, type DyeIndex } from './dyes';
+import type { Design } from './design';
 import type { Random } from './math';
 
 /** The dye at a point. x and y run from the centre, in units of the cloth's short side. */
@@ -182,8 +183,11 @@ function village({ colours: [A, B, C, D], cx, chance }: Loom): Picture {
   };
 }
 
-/** palettes: how many of PALETTES suit the picture, counted from the first. */
-const PICTURES: readonly { name: string; palettes: number; draw(loom: Loom): Picture }[] = [
+/**
+ * Add new ones at the end only: saved cloths remember their place in this list.
+ * palettes: how many of PALETTES suit the picture, counted from the first.
+ */
+export const PICTURES: readonly { name: string; palettes: number; draw(loom: Loom): Picture }[] = [
   { name: 'Low sun', palettes: 4, draw: lowSun },
   { name: 'Arches', palettes: 4, draw: arches },
   { name: 'Lozenges', palettes: 4, draw: lozenges },
@@ -198,14 +202,11 @@ const PICTURES: readonly { name: string; palettes: number; draw(loom: Loom): Pic
   { name: 'Village at night', palettes: 1, draw: village },
 ];
 
-/** The cloth every visit opens with. */
+/** The seed of the cloth every visit opens with. It always takes the first palette. */
 export const FIRST_SEED = 7;
 
-export const kindOf = (seed: number): number => (seed === FIRST_SEED ? 0 : seed % PICTURES.length);
-export const nameOf = (seed: number): string => PICTURES[kindOf(seed)].name;
-
-export function picture(seed: number, r: Random): Picture {
-  const { palettes, draw } = PICTURES[kindOf(seed)];
+export function picture({ seed, picture: which }: Design, r: Random): Picture {
+  const { palettes, draw } = PICTURES[which];
   const colours = PALETTES[seed === FIRST_SEED || palettes === 1 ? 0 : floor(r() * palettes)];
   const horizon = 0.06 + r() * 0.1;
   const cx = (r() - 0.5) * 0.16;

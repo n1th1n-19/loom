@@ -30,7 +30,7 @@ Search engines read `robots.txt` only at the root of a domain. If the site lives
 - **Drag** across the threads to pluck them. Each one keeps some dye.
 - **Click the yellow thread** for its own chord, or to dye with yellow.
 - **Arrow keys** pluck threads when the cloth has focus.
-- **Strung as** picks the instrument: harp, people, kalimba, music box, flute, cello, drums or the whole band.
+- **Strung as** picks the instrument: harp, people, kalimba, glockenspiel, flute, cello, drums or the whole band. Every one is a real recording. Play the cello or flute quickly and its notes turn short.
 - **Listen** lets the cloth play itself. It reads the picture from left to right, and a thread sounds wherever its colour changes, so new dye changes the tune.
 - **New cloth** weaves another of the 12 pictures, in one of five sets of dyes.
 
@@ -58,16 +58,24 @@ TypeScript in strict mode, Tailwind CSS 4 and Vite. Nothing else is needed at ru
 | `dyes.ts` | The five sets of dyes |
 | `renderer.ts`, `cloth.frag.glsl` | Draw every thread in a WebGL 2 shader |
 | `player.ts` | Turns touches, and the picture itself, into notes |
-| `instruments.ts` | Makes each instrument's notes from scratch |
-| `sound.ts` | Plays notes and recordings, and writes WAV files |
+| `design.ts` | What makes a cloth itself: its picture, dyes and seed, in a form that can be saved |
+| `instruments.ts` | Picks the recording for each note, and shifts it to the right pitch |
+| `recordings.ts` | Fetches each instrument when it is first needed |
+| `sound.ts` | Plays the notes, and writes WAV files |
 | `tape.ts` | Records, layers, loops and plays back |
-| `recordings/` | 27 short recordings of people |
+| `recordings/` | The recordings, one folder for each instrument |
 
-To add a picture, write its function in `pictures.ts` and add it to `PICTURES`.
+To add a picture, write its function in `pictures.ts` and add it to the end of `PICTURES`. Saved cloths remember a picture by its place in the list, so never reorder it.
+
+## Test it
+
+`pnpm build && pnpm test` checks the built site in a real browser: recording and playback, old recordings, and the pitch and loudness of every instrument. It needs [agent-browser](https://www.npmjs.com/package/agent-browser).
 
 ## Credits
 
 - **Singing:** made from [VocalSet](https://zenodo.org/records/1442513) by Julia Wilkins, Prem Seetharaman, Alison Wahl and Bryan Pardo (ISMIR 2018), licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Changed: trimmed, retuned and layered. The recordings came by way of [vocalset-vowel-voicebanks](https://github.com/mblackman/vocalset-vowel-voicebanks).
+- **Harp, kalimba, glockenspiel and drums:** [VCSL](https://github.com/sgossner/VCSL) by Versilian Studios, CC0.
+- **Flute and cello:** [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios, CC0.
 - **Claps, snaps, stomps, chest and cheek sounds:** [body_percussion](https://github.com/sfzinstruments/body_percussion), CC0.
 - **Humming:** [Woman humming a nondescript tune](https://commons.wikimedia.org/wiki/File:Woman_humming_a_nondescript_tune.wav) by PSsoundproject, CC0.
 - **Fonts:** Jacquard 24 and Alegreya Sans, from Google Fonts.

@@ -1,13 +1,13 @@
 import type { Axis, Stain } from './cloth';
+import { another, FIRST, nameOf, type Design } from './design';
 import { clamp } from './math';
-import { FIRST_SEED, kindOf, nameOf } from './pictures';
 import { Player } from './player';
 import { Sound, type Voice } from './sound';
 import { Stage } from './stage';
 import { Kind, Tape } from './tape';
 
 /** What survives when the host swaps in a new version of the page. */
-interface Session { seed: number; log: Stain[]; muted: boolean; voice: Voice }
+interface Session { design: Design; log: Stain[]; muted: boolean; voice: Voice }
 
 function find<T extends HTMLElement>(id: string, type: new () => T): T {
   const element = document.getElementById(id);
@@ -34,11 +34,11 @@ function start(stage: Stage, session: Partial<Session>): void {
   let touched = false;
 
   const save = () => {
-    const state: Session = { seed: cloth.seed, log: cloth.stains, muted: sound.muted, voice: sound.voice };
+    const state: Session = { design: cloth.design, log: cloth.stains, muted: sound.muted, voice: sound.voice };
     window.claude?.hot?.snapshot(() => state);
   };
   const showName = () => {
-    hint.textContent = nameOf(cloth.seed) + (touched ? '' : '. Drag across the threads to play it.');
+    hint.textContent = nameOf(cloth.design) + (touched ? '' : '. Drag across the threads to play it.');
   };
   const showMute = () => {
     mute.textContent = sound.muted ? 'Unmute' : 'Mute';
@@ -49,14 +49,18 @@ function start(stage: Stage, session: Partial<Session>): void {
     player.restart();
     save();
   };
+  sound.onWaiting = (waiting) => {
+    if (waiting) hint.textContent = 'Fetching the sounds.';
+    else showName();
+  };
   sound.onLoadFailed = () => {
-    if (sound.voice === 'people') hint.textContent = 'The recordings did not load. Playing the harp instead.';
+    hint.textContent = 'The sounds did not load. Check your connection, then try again.';
   };
   player.onListen = () => {
     listen.textContent = player.listening ? 'Stop' : 'Listen';
   };
   tape.onRoll = () => {
-    if (player.listening) player.listen(false);
+    if (player.listening) void player.listen(false);
   };
   tape.onChange = () => {
     const { hasTake, isPlaying, isRecording, message } = tape;
@@ -152,22 +156,20 @@ function start(stage: Stage, session: Partial<Session>): void {
 
   // ---- the label
   again.addEventListener('click', () => {
-    let seed: number;
-    do seed = 1 + Math.floor(Math.random() * 1e6);
-    while (kindOf(seed) === kindOf(cloth.seed));
+    const design = another(cloth.design);
     if (tape.isPlaying && !tape.isRecording) tape.stop(false);
-    tape.jot([Kind.cloth, seed]);
-    stage.hang(seed, [], true);
+    tape.jot([Kind.cloth, design]);
+    stage.hang(design, [], true);
   });
   voice.addEventListener('change', async () => {
     const chosen = voice.value as Voice;
     sound.voice = chosen;
     sound.wake();
     save();
-    if (chosen === 'people') await sound.gather();
+    if (!(await sound.gather())) return;
     if (!player.listening && sound.voice === chosen) player.demonstrate();
   });
-  listen.addEventListener('click', () => player.listen(!player.listening));
+  listen.addEventListener('click', () => void player.listen(!player.listening));
   mute.addEventListener('click', () => {
     sound.muted = !sound.muted;
     sound.wake();
@@ -195,8 +197,9 @@ function start(stage: Stage, session: Partial<Session>): void {
   tape.loop = loop.checked;
   showMute();
   tape.changed();
-  stage.hang(session.seed ?? FIRST_SEED, session.log ?? [], !session.seed);
+  stage.hang(session.design ?? FIRST, session.log ?? [], !session.design);
   stage.open();
+  void sound.gather();
 }
 
 const FOLDED = 'loom-folded';
