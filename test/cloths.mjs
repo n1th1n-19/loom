@@ -28,6 +28,17 @@ check('a saved design is read back', readDesign({ v: 1, seed: 5, picture: 11, po
 const bad = [null, undefined, 'x', -1, 1.5, {}, { v: 2, seed: 1, picture: 1, pot: 1 }, { v: 1, seed: 1, picture: 999, pot: 1 }, { v: 1, seed: 1, picture: 1, pot: -1 }];
 check('nonsense is refused', bad.every((d) => readDesign(d) === undefined));
 
+const { ofTheDay } = await server.ssrLoadModule('/src/design.ts');
+const on = (text) => ofTheDay(new Date(text));
+check('everyone has the same cloth all day', JSON.stringify(on('2026-12-26T00:00:00Z')) === JSON.stringify(on('2026-12-26T23:59:59Z')));
+const run = Array.from({ length: 12 }, (_, d) => on(`2027-01-${String(d + 1).padStart(2, '0')}T12:00:00Z`).picture);
+check('twelve days, twelve pictures', new Set(run).size === 12);
+check('a day never changes its cloth', JSON.stringify(on('2026-12-26T12:00:00Z')) === readFileSync(new URL('one-day.json', import.meta.url), 'utf8').trim());
+const woven = { kind: 'word', name: 'Hi', w: 3, h: 2, dyes: '012345' };
+const own = { v: 1, seed: 1, picture: 0, pot: 0, woven };
+check('a woven word is read back', readDesign(own)?.woven.dyes === '012345');
+check('a bad weave is refused', [{ dyes: '01234' }, { dyes: '01234x' }, { w: 200 }, { w: 0 }, { kind: 'x' }, { name: 'x'.repeat(25) }, { dyes: undefined }].every((bad) => !readDesign({ ...own, woven: { ...woven, ...bad } })));
+
 const { choose } = await server.ssrLoadModule('/src/instruments.ts');
 const names = ['40', '52', '64', '76', '52s'];
 const heard = (n, mood, volume = 0.5) => {

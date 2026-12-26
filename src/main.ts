@@ -1,11 +1,16 @@
-import type { Axis, Cut, Stain } from './cloth';
-import { another, FIRST, nameOf, type Design } from './design';
+import { Cloth, type Axis, type Cut, type Stain } from './cloth';
+import { weavePhoto, weaveWord } from './custom';
+import { another, FIRST, nameOf, ofTheDay, type Design } from './design';
 import { DYE_NAMES, type DyeIndex } from './dyes';
 import { clamp } from './math';
+import { film, type Shape } from './film';
 import { Player, type Speed, type Tool } from './player';
+import { large, small } from './portrait';
+import { Shelf } from './shelf';
 import { Sound, type Mood, type Voice } from './sound';
 import { Stage } from './stage';
 import { Kind, Tape } from './tape';
+import { put, type Kept } from './wardrobe';
 import { Wind } from './wind';
 
 /** What survives when the host swaps in a new version of the page. */
@@ -31,8 +36,14 @@ const loop = find('loop', HTMLInputElement);
 const label = find('label', HTMLElement);
 const panel = find('panel', HTMLElement);
 const more = find('more', HTMLElement);
+const filming = find('filming', HTMLElement);
+const word = find('word', HTMLFormElement);
+const typed = find('typed', HTMLInputElement);
+const photo = find('photo', HTMLInputElement);
+const shape = find('shape', HTMLSelectElement);
 const status = find('tape', HTMLElement);
 const [again, listen, mute, rec, back, layer, keep, fold] = ['again', 'listen', 'sound', 'rec', 'back', 'layer', 'keep', 'fold'].map(button);
+const [today, picture, hang, movie, wardrobe] = ['today', 'picture', 'hang', 'film', 'open-wardrobe'].map(button);
 
 function start(stage: Stage, session: Partial<Session>): void {
   const { cloth, hand } = stage;
@@ -89,11 +100,11 @@ function start(stage: Stage, session: Partial<Session>): void {
     if (player.listening) void player.listen(false);
   };
   tape.onChange = () => {
-    const { hasTake, isPlaying, isRecording, message } = tape;
+    const { isPlaying, isRecording, message } = tape;
     rec.textContent = isRecording ? 'Stop' : 'Record';
     rec.toggleAttribute('data-on', isRecording);
     back.textContent = isPlaying ? 'Stop' : 'Play back';
-    back.hidden = more.hidden = !hasTake || isRecording;
+    back.hidden = more.hidden = filming.hidden = !tape.current || isRecording;
     layer.hidden = back.hidden || isPlaying;
     if (status.textContent !== message) status.textContent = message;
   };
@@ -185,12 +196,45 @@ function start(stage: Stage, session: Partial<Session>): void {
   canvas.addEventListener('blur', letGo);
 
   // ---- the label
-  again.addEventListener('click', () => {
-    const design = another(cloth.design);
+  const change = (design: Design) => {
     if (tape.isPlaying && !tape.isRecording) tape.stop(false);
     tape.jot([Kind.cloth, design]);
     stage.hang({ design, stains: [], cuts: [] }, true);
     hold('hand');
+  };
+  again.addEventListener('click', () => change(another(cloth.design)));
+  today.addEventListener('click', () => {
+    const now = new Date();
+    change(ofTheDay(now));
+    const date = now.toLocaleDateString(undefined, { day: 'numeric', month: 'long', timeZone: 'UTC' });
+    hint.textContent = `${nameOf(cloth.design)}, the cloth for ${date}. Everyone has the same one today.`;
+  });
+  word.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const design = await weaveWord(typed.value, cloth.width / cloth.height);
+    if (!design) return typed.focus();
+    typed.blur();
+    change(design);
+    setFolded(true, false); // or it would cover the word
+  });
+  const weaveFile = async (file?: Blob | null) => {
+    if (!file) return;
+    try {
+      change(await weavePhoto(file));
+      hint.textContent = 'Your picture, woven here. It has not left this device.';
+      setFolded(true, false);
+    } catch {
+      hint.textContent = 'This browser could not read that file as a picture. Try a JPEG or PNG.';
+    }
+  };
+  photo.addEventListener('change', () => {
+    void weaveFile(photo.files?.[0]);
+    photo.value = '';
+  });
+  document.addEventListener('dragover', (e) => e.preventDefault());
+  document.addEventListener('drop', (e) => {
+    e.preventDefault();
+    void weaveFile(e.dataTransfer?.files[0]);
   });
   for (const tab of tabs) {
     tab.addEventListener('click', () => {
@@ -250,6 +294,60 @@ function start(stage: Stage, session: Partial<Session>): void {
     keep.disabled = false;
     if (!tape.isRecording && !tape.isPlaying) tape.say(result);
   });
+  picture.addEventListener('click', async () => {
+    picture.disabled = true;
+    tape.say('Drawing a large picture.');
+    tape.say(await saveFile(`loom-${fileName(nameOf(cloth.design))}.jpg`, () => large(cloth)));
+    picture.disabled = false;
+  });
+  let shooting: AbortController | undefined;
+  movie.addEventListener('click', async () => {
+    const take = tape.current;
+    if (shooting) return shooting.abort();
+    if (!take) return;
+    const { signal } = (shooting = new AbortController());
+    movie.textContent = 'Cancel';
+    tape.say('Making the video.');
+    let result: string;
+    try {
+      const made = await film(take, shape.value as Shape, sound, signal, (part) => tape.say(`Making the video, ${Math.round(part * 100)}%. Keep this page open.`));
+      result = await saveFile(`loom-${fileName(nameOf(take.design))}.${made.type}`, async () => made.file);
+      if (made.type === 'webm') result += ' This browser can only make WebM, which Instagram and TikTok refuse.';
+    } catch {
+      result = signal.aborted ? 'No video was made.' : 'The video could not be made in this browser. Try a recent Chrome, Edge or Safari.';
+    }
+    shooting = undefined;
+    movie.textContent = 'Save video';
+    tape.say(result);
+  });
+
+  // ---- the wardrobe
+  /** Put a cloth away as it looks on this screen. */
+  const putAway = async (name: string, shown: Cloth, take = tape.current) => {
+    const { worn, cols: n, rows: m } = shown;
+    const kept: Kept = { id: crypto.randomUUID(), name, at: Date.now(), worn, n, m, mood: sound.mood, preview: await small(shown) };
+    if (take) kept.take = take;
+    await put(kept);
+  };
+  const shelf = new Shelf(find('wardrobe', HTMLDialogElement), ({ worn, n, m, mood: was, take }) => {
+    if (tape.isRecording) tape.finish();
+    if (player.listening) void player.listen(false);
+    tape.load(take);
+    mood.value = sound.mood = was;
+    stage.hang(cloth.fit(worn, n, m), false);
+    hold('hand');
+  });
+  hang.addEventListener('click', async () => {
+    hang.disabled = true;
+    try {
+      await putAway(nameOf(cloth.design), cloth);
+      tape.say(tape.current ? 'In the wardrobe, with your tune.' : 'In the wardrobe.');
+    } catch {
+      tape.say('It was not kept. This browser may be full, or in a private window.');
+    }
+    hang.disabled = false;
+  });
+  wardrobe.addEventListener('click', () => void shelf.show());
   fold.addEventListener('click', () => setFolded(!panel.hidden));
 
   // ---- begin
@@ -264,10 +362,23 @@ function start(stage: Stage, session: Partial<Session>): void {
   stage.hang({ design: session.design ?? FIRST, stains: session.log ?? [], cuts: session.cuts ?? [] }, !session.design);
   stage.open();
   void sound.gather();
+
+  // The one take that earlier versions kept moves into the wardrobe, once.
+  const old = tape.current;
+  if (old && !recall(MOVED)) {
+    const then = new Cloth();
+    then.resize(cloth.width, cloth.height);
+    then.wear(then.fit(old, old.n, old.m));
+    then.weave();
+    putAway('Your first tune', then, old).then(() => remember(MOVED, true), () => {});
+  } else remember(MOVED, true);
 }
 
 const FOLDED = 'loom-folded';
 const STILL = 'loom-still';
+const MOVED = 'loom-moved';
+
+const fileName = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'cloth';
 
 /** Keep a yes or no on this device. */
 function remember(name: string, yes: boolean): void {
@@ -286,13 +397,13 @@ function recall(name: string): boolean {
   }
 }
 
-/** Shrink the label to a menu icon, or open it again. The choice is remembered on this device. */
-function setFolded(folded: boolean): void {
+/** Shrink the label to a menu icon, or open it again. The viewer's own choice is remembered on this device. */
+function setFolded(folded: boolean, chosen = true): void {
   panel.hidden = folded;
   label.toggleAttribute('data-folded', folded);
   fold.setAttribute('aria-expanded', String(!folded));
   fold.title = folded ? 'Show the controls' : 'Hide the controls';
-  remember(FOLDED, folded);
+  if (chosen) remember(FOLDED, folded);
 }
 
 async function saveFile(filename: string, make: () => Promise<Blob>): Promise<string> {

@@ -115,14 +115,14 @@ export class Sound {
     );
   }
 
-  /** Render notes to a stereo WAV file, faster than real time. `at` is in milliseconds. */
-  async render(notes: (Note & { at: number })[], ms: number): Promise<Blob> {
+  /** Mix notes down, faster than real time. `at` is in milliseconds. */
+  async mix(notes: (Note & { at: number })[], ms: number, length = ms + 2500): Promise<AudioBuffer> {
     await gather([...new Set(notes.map((note) => note.part))]);
     const rate = 44100;
-    const context = new OfflineAudioContext(2, Math.ceil((ms / 1000 + 2.5) * rate), rate);
+    const context = new OfflineAudioContext(2, Math.ceil((length / 1000) * rate), rate);
     const output = room(context);
     for (const note of notes) this.emit(output, Math.max(0, note.at) / 1000, note);
-    return wav(await context.startRendering());
+    return context.startRendering();
   }
 
   private emit(to: AudioNode, when: number, { part, n, volume, pan, mood = 'calm' }: Note): void {
@@ -140,7 +140,7 @@ export class Sound {
   }
 }
 
-function wav(audio: AudioBuffer): Blob {
+export function wav(audio: AudioBuffer): Blob {
   const [left, right] = [audio.getChannelData(0), audio.getChannelData(1)];
   const bytes = left.length * 4;
   const view = new DataView(new ArrayBuffer(44 + bytes));

@@ -42,11 +42,11 @@ if [ -z "$SITE" ]; then node test/cloths.mjs > "$out/cloths" 2>&1 & jobs+=($!); 
 # Four browsers at a time. Any more, and the timings suffer.
 { page recorder 1000 700 recorder.js; page instruments 800 600 instruments.js; } & jobs+=($!)
 { page old-take 390 844 old-take.js "$old"; page tools 1000 700 tools.js; } & jobs+=($!)
-page wind 800 600 wind.js & jobs+=($!)
+{ page wind 800 600 wind.js; page keep 700 500 keep.js; } & jobs+=($!)
 page still 800 600 wind.js "" "?still" & jobs+=($!)
 wait "${jobs[@]}"
 [ -n "$SITE" ] || parts=cloths
-parts="$parts recorder old-take instruments tools wind still"
+parts="$parts recorder old-take instruments tools wind still keep"
 failed=0
 for part in $parts; do
   echo "== $part"

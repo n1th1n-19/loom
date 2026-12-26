@@ -49,7 +49,7 @@
         <div class="mt-1 grid grid-cols-3 gap-1">
           <button type="button" class="tab" aria-controls="play" aria-expanded="true">Play</button>
           <button type="button" class="tab" aria-controls="cloth-tools" aria-expanded="false">Cloth</button>
-          <button type="button" class="tab" aria-controls="take" aria-expanded="false">Record</button>
+          <button type="button" class="tab" aria-controls="take" aria-expanded="false">Keep</button>
         </div>
 
         <section id="play" aria-label="Play">
@@ -106,9 +106,18 @@
             <label class="pot" style="--dye: var(--dye-5)"><input type="radio" name="dye" value="5" class="sr-only" /><span class="sr-only"></span></label>
             <label class="tool col-span-2"><input type="radio" name="dye" value="" checked class="sr-only" />Surprise me</label>
           </fieldset>
+          <form id="word" class="mt-2 flex items-center gap-2">
+            <label for="typed" class="sr-only">A word to weave</label>
+            <input id="typed" maxlength="24" autocomplete="off" enterkeyhint="go" placeholder="Your name" class="choice placeholder:text-indigo/70" />
+            <button class="action">Weave it</button>
+          </form>
+          <div class="flex justify-between gap-2.5">
+            <label class="action flex items-center has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-madder">Weave a photo<input id="photo" type="file" accept="image/*" class="sr-only" /></label>
+            <button id="today" type="button" class="action">Today's cloth</button>
+          </div>
         </section>
 
-        <section id="take" aria-label="Record" hidden>
+        <section id="take" aria-label="Keep" hidden>
           <div class="flex justify-between gap-2.5">
             <button id="rec" type="button" class="action before:mr-1.5 before:inline-block before:size-[11px] before:rounded-full before:bg-madder data-on:before:rounded-none">Record</button>
             <button id="back" type="button" class="action" hidden>Play back</button>
@@ -121,6 +130,19 @@
             </label>
             <button id="keep" type="button" class="action">Save sound</button>
           </div>
+          <div id="filming" class="flex items-center justify-between gap-2.5" hidden>
+            <label for="shape" class="sr-only">Shape of the video</label>
+            <select id="shape" class="choice">
+              <option value="tall">Tall video</option>
+              <option value="square">Square video</option>
+            </select>
+            <button id="film" type="button" class="action">Save video</button>
+          </div>
+          <div class="flex justify-between gap-2.5">
+            <button id="picture" type="button" class="action">Save picture</button>
+            <button id="hang" type="button" class="action">Keep this cloth</button>
+          </div>
+          <button id="open-wardrobe" type="button" class="action">Open the wardrobe</button>
         </section>
 
         <p id="tape" role="status" class="text-sm empty:hidden"></p>
@@ -135,10 +157,20 @@
             <a class="credit" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, trimmed, retuned and layered.
             <a class="credit" href="https://github.com/sfzinstruments/body_percussion">Claps, snaps and stomps</a> and
             <a class="credit" href="https://commons.wikimedia.org/wiki/File:Woman_humming_a_nondescript_tune.wav">humming by PSsoundproject</a>, CC0.
+            Videos are made with <a class="credit" href="./third-party.txt">Mediabunny and FFmpeg</a>.
           </p>
         </details>
       </div>
     </aside>
+
+    <dialog id="wardrobe" aria-labelledby="wardrobe-title" class="m-auto max-h-[88dvh] w-[min(56rem,calc(100%-24px))] overflow-y-auto bg-linen p-5 text-indigo scheme-light backdrop:bg-ground/70">
+      <div class="flex items-center justify-between">
+        <h2 id="wardrobe-title" class="font-stitch text-[38px]/[0.9] text-madder">Wardrobe</h2>
+        <button type="button" class="action">Close</button>
+      </div>
+      <p role="status" class="my-2"></p>
+      <ul class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,11.5rem),1fr))] gap-5"></ul>
+    </dialog>
 
     <script type="module" src="/src/main.ts"></script>
   </body>

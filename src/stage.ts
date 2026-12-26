@@ -67,7 +67,6 @@ export class Stage {
     });
     canvas.addEventListener('webglcontextrestored', () => {
       this.renderer = new Renderer(canvas);
-      this.cloth.dirty = true;
       this.wake();
     });
   }

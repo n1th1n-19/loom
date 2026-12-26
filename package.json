@@ -5,7 +5,10 @@
   "description": "A woven cloth you can play, record and play back",
   "license": "MIT",
   "homepage": "https://loom.daystack.space",
-  "repository": { "type": "git", "url": "git+https://github.com/n1th1n-19/loom.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/n1th1n-19/loom.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -19,5 +22,9 @@
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2",
     "vite": "^8.4.6"
+  },
+  "dependencies": {
+    "@mediabunny/aac-encoder": "^1.66.8",
+    "mediabunny": "^1.66.8"
   }
 }

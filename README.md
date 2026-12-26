@@ -36,6 +36,8 @@ Search engines read `robots.txt` only at the root of a domain. If the site lives
 - **Dip it in** a dye of your choice, or let each touch be a surprise.
 - **Wind** crosses the cloth and plays it softly when nobody has touched it for 20 seconds. It keeps still if your device asks for less motion.
 - **Listen** lets the cloth play itself. It reads the picture from left to right, and a thread sounds wherever its colour changes, so new dye changes the tune. It can read slowly or fast.
+- **Weave it** turns a name or a few words into the cloth. **Weave a photo** does the same with a picture, or drop one on the page. The photo is read in your browser and never sent anywhere.
+- **Today's cloth** is the same for everyone, and changes at midnight UTC.
 - **New cloth** weaves another of the 12 pictures, in one of five sets of dyes.
 
 The cross on the label folds the controls away to a menu icon. Click the icon to bring them back.
@@ -46,12 +48,15 @@ The cross on the label folds the controls away to a menu icon. Click the icon to
 - **Play back** repeats the performance and repaints the picture, then returns you to the cloth you had.
 - **Add layer** plays your take while you record more on top.
 - **Loop** repeats it. **Save sound** exports a WAV file.
+- **Save video** films the take with its sound, tall or square, as an MP4. A browser that cannot make MP4 saves WebM instead, and says so.
+- **Save picture** draws the cloth at up to 4096 pixels, for a wall or a print.
+- **Keep this cloth** hangs it in the wardrobe with its take. Open, rename or delete it there.
 
-Your latest take stays in this browser. Recording a new one replaces it.
+Your latest take stays in this browser, and recording a new one replaces it. So keep the ones you like in the wardrobe, which is also in this browser only.
 
 ## How it works
 
-TypeScript in strict mode, Tailwind CSS 4 and Vite. Nothing else is needed at run time.
+TypeScript in strict mode, Tailwind CSS 4 and Vite. The only other code is [Mediabunny](https://github.com/Vanilagy/mediabunny), which writes the videos and loads only when you save one.
 
 | File in `src/` | What it does |
 |---|---|
@@ -63,6 +68,9 @@ TypeScript in strict mode, Tailwind CSS 4 and Vite. Nothing else is needed at ru
 | `renderer.ts`, `cloth.frag.glsl` | Draw every thread in a WebGL 2 shader |
 | `player.ts` | Turns touches, and the picture itself, into notes |
 | `design.ts` | What makes a cloth itself: its picture, dyes and seed, in a form that can be saved |
+| `custom.ts` | Weaves words and photos |
+| `wardrobe.ts`, `shelf.ts` | Keep cloths in the browser, and show them |
+| `portrait.ts`, `film.ts` | Save large pictures and videos |
 | `wind.ts` | Plays the cloth when nobody else does |
 | `instruments.ts` | Picks the recording for each note, and shifts it to the right pitch |
 | `recordings.ts` | Fetches each instrument when it is first needed |
@@ -74,7 +82,7 @@ To add a picture, write its function in `pictures.ts` and add it to the end of `
 
 ## Test it
 
-`pnpm build && pnpm test` checks the built site in a real browser: recording and playback, old recordings, cutting and mending, the wind, and the pitch and loudness of every instrument. It takes about a minute. It needs [agent-browser](https://www.npmjs.com/package/agent-browser).
+`pnpm build && pnpm test` checks the built site in a real browser: recording and playback, old recordings, cutting and mending, the wind, the wardrobe, saved pictures and videos, and the pitch and loudness of every instrument. It takes about a minute. It needs [agent-browser](https://www.npmjs.com/package/agent-browser).
 
 ## Credits
 
@@ -83,6 +91,7 @@ To add a picture, write its function in `pictures.ts` and add it to the end of `
 - **Flute and cello:** [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) by Versilian Studios, CC0.
 - **Claps, snaps, stomps, chest and cheek sounds:** [body_percussion](https://github.com/sfzinstruments/body_percussion), CC0.
 - **Humming:** [Woman humming a nondescript tune](https://commons.wikimedia.org/wiki/File:Woman_humming_a_nondescript_tune.wav) by PSsoundproject, CC0.
+- **Videos:** [Mediabunny](https://github.com/Vanilagy/mediabunny), MPL 2.0, and its AAC encoder, which contains FFmpeg, LGPL 2.1. See [third-party.txt](public/third-party.txt).
 - **Fonts:** Jacquard 24 and Alegreya Sans, from Google Fonts.
 
 ## Contributing

@@ -1,3 +1,4 @@
+import { drawn } from './custom';
 import { Dye, POTS, type DyeIndex, type Pot, type Rgb } from './dyes';
 import { clamp, seeded } from './math';
 import { FIRST, type Design } from './design';
@@ -56,8 +57,8 @@ export class Cloth {
    * then where each is cut. That is the crossing plus one, negative once mended, or 0 if whole.
    */
   offsets = new Float32Array();
-  /** The colours have changed since they were last drawn. */
-  dirty = true;
+  /** Goes up whenever the colours change, so that whoever draws them can tell. */
+  version = 0;
 
   private pot: Pot = POTS[0];
   private readonly shakes = new Map<number, Shake>();
@@ -88,6 +89,21 @@ export class Cloth {
     for (const cut of cuts) this.cuts.set(key(cut[0], cut[1]), cut);
   }
 
+  /** The thread at a fraction of the way across. */
+  place(axis: Axis, fraction: number): number {
+    const n = this.count(axis);
+    return clamp(Math.round(fraction * n), 0, n - 1);
+  }
+
+  /** Move what was done to a cloth of n by m threads to the same places on this one. */
+  fit({ design, stains, cuts }: Worn, n: number, m: number): Worn {
+    const move = <T extends Stain | Cut>([axis, thread, along, last]: T): T => {
+      const [threads, length] = axis ? [m, n] : [n, m];
+      return [axis, this.place(axis, thread / threads), this.place(axis ? 0 : 1, along / length), last] as T;
+    };
+    return { design, stains: stains.map(move), cuts: cuts.map(move) };
+  }
+
   /** How many threads run this way. */
   count(axis: Axis): number {
     return axis ? this.rows : this.cols;
@@ -106,8 +122,10 @@ export class Cloth {
     const { cols, rows, pitch, width, height, design } = this;
     this.pot = POTS[design.pot];
     const r = seeded(design.seed);
-    const dyeAt = picture(design, r);
     const unit = Math.min(width, height);
+    const dyeAt = design.woven ? drawn(design.woven, width / unit / 2, height / unit / 2) : picture(design, r);
+    // Feathered edges would blur letters and faces away.
+    const feather = design.woven ? 0.1 : 1;
     this.warp = new Uint8Array(cols * rows * 4);
     this.weft = new Uint8Array(cols * rows * 4);
     this.offsets = new Float32Array(Math.max(cols, rows) * 4);
@@ -129,8 +147,8 @@ export class Cloth {
         const y = ((j - 0.5) * pitch - height / 2) / unit;
         const k = (j * cols + i) * 4;
         const isGold = i === this.gold;
-        const up = this.pot[dyeAt(x, y + warpSlip[i])];
-        const acrossDye = dyeAt(x + weftSlip[j] * 0.6, y);
+        const up = this.pot[dyeAt(x, y + warpSlip[i] * feather)];
+        const acrossDye = dyeAt(x + weftSlip[j] * 0.6 * feather, y);
         const across = this.pot[acrossDye];
         for (let c = 0; c < 3; c++) {
           this.warp[k + c] = isGold ? this.pot[Dye.weld][c] : Math.min(255, up[c] * warpTone[i]);
@@ -146,23 +164,23 @@ export class Cloth {
     for (const [axis, thread, along, dye] of this.stains) {
       if (thread < this.count(axis)) this.soak(axis, thread, along, dye, 1, this.colours(axis, thread));
     }
-    this.dirty = true;
+    this.version++;
   }
 
   /** Set a thread trembling. */
-  tremble(axis: Axis, thread: number, force: number): void {
+  tremble(axis: Axis, thread: number, force: number, now = performance.now()): void {
     this.shakes.set(key(axis, thread), {
       axis,
       thread,
-      since: performance.now(),
+      since: now,
       size: this.pitch * 1.75 * force * (Math.random() < 0.5 ? -1 : 1),
       speed: 9 + 6 * Math.random(),
     });
   }
 
   /** Let a drop of dye bleed along a thread. */
-  stain(axis: Axis, thread: number, along: number, dye: DyeIndex): void {
-    this.bleeds.set(key(axis, thread), { axis, thread, along, dye, since: performance.now(), was: this.colours(axis, thread) });
+  stain(axis: Axis, thread: number, along: number, dye: DyeIndex, now = performance.now()): void {
+    this.bleeds.set(key(axis, thread), { axis, thread, along, dye, since: now, was: this.colours(axis, thread) });
     this.stains.push([axis, thread, along, dye]);
     if (this.stains.length > MAX_STAINS) this.stains.shift();
   }
@@ -259,6 +277,6 @@ export class Cloth {
       const k = this.at(axis, thread, c);
       for (let n = 0; n < 3; n++) into[k + n] = was[c * 3 + n] * (1 - wet) + colour[n] * wet;
     }
-    this.dirty = true;
+    this.version++;
   }
 }

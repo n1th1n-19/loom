@@ -17,6 +17,8 @@ export interface HandView { x: number; y: number; amount: number }
 export class Renderer {
   private readonly gl: WebGL2RenderingContext;
   private readonly at: Uniforms;
+  /** The version of the cloth's colours that is on the graphics card. */
+  private drawn = -1;
 
   constructor(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false });
@@ -46,17 +48,28 @@ export class Renderer {
     });
   }
 
+  /** Whether the browser gave the canvas as many pixels as it asked for. */
+  get fits(): boolean {
+    const { gl } = this;
+    return gl.drawingBufferWidth === gl.canvas.width && gl.drawingBufferHeight === gl.canvas.height;
+  }
+
+  /** Give the graphics card its memory back. Browsers allow only a few at once. */
+  release(): void {
+    this.gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+
   /** age: seconds since weaving began. */
   draw(cloth: Cloth, hand: HandView, age: number): void {
     const { gl, at } = this;
     const { cols, rows } = cloth;
     const { width, height } = gl.canvas;
-    if (cloth.dirty) {
+    if (cloth.version !== this.drawn) {
       [cloth.warp, cloth.weft].forEach((colours, unit) => {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, colours);
       });
-      cloth.dirty = false;
+      this.drawn = cloth.version;
     }
     gl.activeTexture(gl.TEXTURE2);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, Math.max(cols, rows), 1, 0, gl.RGBA, gl.FLOAT, cloth.offsets);
