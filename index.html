@@ -2,9 +2,16 @@
 <html lang="en" class="h-full">
   <head>
     <meta charset="utf-8" />
-    <title>Loom</title>
+    <title>Loom: a woven cloth you can play</title>
     <meta name="claude:search" content="Loom is an interactive artwork: a full-screen woven cloth that weaves itself on arrival. Move over it to part the threads, drag to pluck them like harp strings and leave dye behind, weave a new cloth, or let the cloth play its own picture as a tune with instruments and recorded human voices. Record a performance, add layers, play it back or save it as audio. Generative textile art, ikat tapestry, playable instrument." />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#16090f" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700&family=Jacquard+24&display=swap" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -16,6 +23,8 @@
       aria-label="A woven cloth you can play. Left and right arrows pluck the upright threads, up and down arrows pluck the crossing threads."
       class="fixed inset-0 block size-full cursor-crosshair touch-none outline-none focus-visible:outline-3 focus-visible:-outline-offset-6 focus-visible:outline-linen"
     ></canvas>
+
+    <noscript><p class="relative p-6 text-linen">Loom is a woven cloth you can play like an instrument. It needs JavaScript to weave.</p></noscript>
 
     <!-- the maker's label, sewn into the corner -->
     <aside class="fixed right-3 bottom-3 max-h-[calc(100%-24px)] w-64 overflow-y-auto bg-linen px-4 pt-3.5 pb-2 text-indigo shadow-md shadow-black/60 scheme-light before:pointer-events-none before:absolute before:inset-[5px] before:border-[1.5px] before:border-dashed before:border-madder sm:right-5 sm:bottom-5 sm:w-68">

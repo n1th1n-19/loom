@@ -17,6 +17,12 @@ pnpm preview  # serve the build
 
 To host it, upload everything in `dist/` to any static host. It works from any folder, but it must be served: opening `dist/index.html` straight from disk won't load the script.
 
+### Search and sharing
+
+The canonical link, share image, structured data and `sitemap.xml` need the site's full address. On Vercel the build uses the project's production domain. Anywhere else, copy `.env.example` to `.env.production` and set `SITE_URL`. Without an address, those are left out and the build says so.
+
+Search engines read `robots.txt` only at the root of a domain. If the site lives in a subfolder, submit the sitemap in Google Search Console instead.
+
 ## Play it
 
 - **Drag** across the threads to pluck them. Each one keeps some dye.
