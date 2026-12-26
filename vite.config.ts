@@ -3,7 +3,7 @@ import { defineConfig, loadEnv, type HtmlTagDescriptor, type Plugin } from 'vite
 
 const TITLE = 'Loom: a woven cloth you can play';
 const DESCRIPTION =
-  'Play a woven cloth like an instrument. Drag across the threads to pluck and dye them, let the cloth sing its own picture, then record it and play it back.';
+  'Drag across the threads and they sing. Dye them, cut them, weave in your name or a photo, and play the same cloth with a friend.';
 
 /** Where the site is served: SITE_URL if set, otherwise the production domain that Vercel gives each build. */
 function siteAddress(mode: string): string | undefined {
