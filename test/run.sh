@@ -18,6 +18,9 @@ page() {
   ab --args "--autoplay-policy=no-user-gesture-required" open "$site$6" > /dev/null 2>&1
   ab set viewport "$2" "$3" > /dev/null
   if [ -n "$5" ]; then ab eval "$5" > /dev/null; ab reload > /dev/null; fi
+  # The label shows the cloth's name once the page's script is running.
+  ab eval '(async () => { for (let i = 0; i < 100 && !/^Low sun/.test(document.getElementById("hint")?.textContent); i++) await new Promise((r) => setTimeout(r, 200)); return document.getElementById("hint")?.textContent })()' > "$out/$1.ready" 2>&1
+  grep -q 'Low sun' "$out/$1.ready" || { echo "FAIL the page did not start: $(cat "$out/$1.ready")" > "$out/$1"; ab close > /dev/null 2>&1; return; }
   # One call may last only 30 seconds, so start the script, then keep asking for its answer.
   ab eval "window.answer = ''; var job =
 $(cat "test/$4")
