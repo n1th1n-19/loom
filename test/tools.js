@@ -75,13 +75,15 @@
   say('a take remembers the holes it began with', saved().cuts.length > 10 && saved().cuts.every((c) => c[3] === 0));
 
   const steps = {};
-  for (const speed of ['slow', 'fast']) {
+  // A busy computer can only stretch a step, so when fast looks slow, measure again and keep the best.
+  for (const speed of ['slow', 'fast', 'fast', 'fast']) {
+    if (steps[speed] < 150) continue;
     a.set('speed', speed);
     ev = await a.record(async () => { a.$('listen').click(); await wait(2600); a.$('listen').click(); });
     const at = ev.filter((e) => e[1] === 1 && e[2] === 0).map((e) => e[0]);
-    steps[speed] = (at.at(-1) - at[0]) / (at.length - 1);
+    steps[speed] = Math.min(steps[speed] ?? Infinity, (at.at(-1) - at[0]) / (at.length - 1));
   }
-  say('speed changes how fast it reads', steps.slow > 260 && steps.fast < 170, `${steps.slow | 0} ms and ${steps.fast | 0} ms a step`);
+  say('speed changes how fast it reads', steps.slow > 260 && steps.fast < 150, `${steps.slow | 0} ms and ${steps.fast | 0} ms a step`);
 
   // Leave a hole-then-mend take behind, and open the page again.
   a.$('again').click();
