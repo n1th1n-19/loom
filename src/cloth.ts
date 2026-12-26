@@ -9,12 +9,20 @@ export type Axis = 0 | 1;
 /** One drop of dye: which way the thread runs, which thread, how far along it, and the colour. */
 export type Stain = [axis: Axis, thread: number, along: number, dye: DyeIndex];
 
+/** A snip: which thread, where along it, and whether it has been sewn up again with gold. */
+export type Cut = [axis: Axis, thread: number, along: number, mended: 0 | 1];
+
+/** A cloth with everything the viewer has done to it. */
+export interface Worn { design: Design; stains: Stain[]; cuts: Cut[] }
+
 interface Shake { axis: Axis; thread: number; since: number; size: number; speed: number }
 interface Bleed { axis: Axis; thread: number; along: number; dye: DyeIndex; since: number; was: Uint8Array }
 
 const MAX_STAINS = 3000;
 const SHAKE_SECONDS = 1.8;
 const BLEED_MS = 1600;
+/** How near a hole the needle must pass to sew it, in crossings. */
+const REACH = 9;
 
 const key = (axis: Axis, thread: number) => axis * 1e4 + thread;
 
@@ -37,12 +45,16 @@ export class Cloth {
   rows = 0;
   design: Design = FIRST;
   stains: Stain[] = [];
+  private readonly cuts = new Map<number, Cut>();
   /** The one yellow upright thread. */
   gold = 0;
   /** RGBA for each crossing. In warp, alpha says whether the upright thread is on top. */
   warp = new Uint8Array();
   weft = new Uint8Array();
-  /** Sideways shift of each thread: pairs of upright, crossing. */
+  /**
+   * Four numbers for each thread: the sideways shift of the upright one and the crossing one,
+   * then where each is cut. That is the crossing plus one, negative once mended, or 0 if whole.
+   */
   offsets = new Float32Array();
   /** The colours have changed since they were last drawn. */
   dirty = true;
@@ -57,6 +69,23 @@ export class Cloth {
     this.pitch = Math.max(4.5, Math.min(width, height) / 136);
     this.cols = Math.ceil(width / this.pitch) + 2;
     this.rows = Math.ceil(height / this.pitch) + 2;
+  }
+
+  /** The dyes this cloth is made with. */
+  get dyes(): Pot {
+    return this.pot;
+  }
+
+  get worn(): Worn {
+    return { design: this.design, stains: this.stains.map((s) => [...s]), cuts: [...this.cuts.values()].map((c) => [...c]) };
+  }
+
+  /** Take on a cloth and its history. Weave it to see it. */
+  wear({ design, stains, cuts }: Worn): void {
+    this.design = design;
+    this.stains = stains;
+    this.cuts.clear();
+    for (const cut of cuts) this.cuts.set(key(cut[0], cut[1]), cut);
   }
 
   /** How many threads run this way. */
@@ -81,7 +110,7 @@ export class Cloth {
     const unit = Math.min(width, height);
     this.warp = new Uint8Array(cols * rows * 4);
     this.weft = new Uint8Array(cols * rows * 4);
-    this.offsets = new Float32Array(Math.max(cols, rows) * 2);
+    this.offsets = new Float32Array(Math.max(cols, rows) * 4);
 
     // Each thread was dyed before weaving and slips a little: that is what feathers the edges.
     const slips = (n: number) => {
@@ -138,17 +167,40 @@ export class Cloth {
     if (this.stains.length > MAX_STAINS) this.stains.shift();
   }
 
+  /** A cut thread makes no sound until it is mended. */
+  isCut(axis: Axis, thread: number): boolean {
+    return this.cuts.get(key(axis, thread))?.[3] === 0;
+  }
+
+  /** Snip a thread. Returns whether there was anything to cut. */
+  cut(axis: Axis, thread: number, along: number): boolean {
+    if (this.isCut(axis, thread)) return false;
+    this.cuts.set(key(axis, thread), [axis, thread, along, 0]);
+    return true;
+  }
+
+  /** Sew up a thread, if it is cut near this place. Returns whether it was. */
+  mend(axis: Axis, thread: number, along: number): boolean {
+    const cut = this.cuts.get(key(axis, thread));
+    if (!cut || cut[3] || Math.abs(cut[2] - along) > REACH) return false;
+    cut[3] = 1;
+    return true;
+  }
+
   /** Move every shake and bleed on. Returns whether anything is still moving. */
   advance(now: number, calm: boolean): boolean {
     let busy = false;
     this.offsets.fill(0);
+    for (const [axis, thread, along, mended] of this.cuts.values()) {
+      if (thread < this.count(axis)) this.offsets[thread * 4 + 2 + axis] = mended ? -along - 1 : along + 1;
+    }
     for (const [id, q] of this.shakes) {
       const t = Math.max(0, now - q.since) / 1000;
       if (t > SHAKE_SECONDS) {
         this.shakes.delete(id);
         continue;
       }
-      this.offsets[q.thread * 2 + q.axis] = q.size * Math.exp(-t * 2.8) * Math.cos(Math.PI * 2 * q.speed * t);
+      this.offsets[q.thread * 4 + q.axis] = q.size * Math.exp(-t * 2.8) * Math.cos(Math.PI * 2 * q.speed * t);
       busy = true;
     }
     for (const [id, b] of this.bleeds) {

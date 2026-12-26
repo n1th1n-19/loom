@@ -1,12 +1,13 @@
-import { choose, type InstrumentName, type Part, type PeopleName } from './instruments';
+import { choose, type InstrumentName, type Mood, type Part, type PeopleName } from './instruments';
 import { clamp } from './math';
 import { clipsOf, gather } from './recordings';
 
-export type { Part } from './instruments';
+export type { Mood, Part } from './instruments';
 /** What the viewer picks from the menu. */
 export type Voice = InstrumentName | 'people' | 'band';
 
-export interface Note { part: Part; n: number; volume: number; pan: number }
+/** A note without a mood is calm. */
+export interface Note { part: Part; n: number; volume: number; pan: number; mood?: Mood }
 
 const LEVEL = 0.55;
 /** A note that waited longer than this for its recording is dropped. */
@@ -43,6 +44,7 @@ function room(context: BaseAudioContext): GainNode {
 
 export class Sound {
   voice: Voice = 'harp';
+  mood: Mood = 'calm';
   /** Called when recordings are slow to arrive (true), and again when they have (false). */
   onWaiting: (waiting: boolean) => void = () => {};
   onLoadFailed: () => void = () => {};
@@ -123,10 +125,10 @@ export class Sound {
     return wav(await context.startRendering());
   }
 
-  private emit(to: AudioNode, when: number, { part, n, volume, pan }: Note): void {
+  private emit(to: AudioNode, when: number, { part, n, volume, pan, mood = 'calm' }: Note): void {
     const clips = clipsOf(part);
     if (!clips) return;
-    const { name, rate } = choose(part, clamp(n, 0, 15), volume, [...clips.keys()]);
+    const { name, rate } = choose(part, clamp(n, 0, 15), volume, mood, [...clips.keys()]);
     const clip = clips.get(name);
     if (!clip) return;
     const { context } = to;

@@ -31,14 +31,18 @@ Search engines read `robots.txt` only at the root of a domain. If the site lives
 - **Click the yellow thread** for its own chord, or to dye with yellow.
 - **Arrow keys** pluck threads when the cloth has focus.
 - **Strung as** picks the instrument: harp, people, kalimba, glockenspiel, flute, cello, drums or the whole band. Every one is a real recording. Play the cello or flute quickly and its notes turn short.
-- **Listen** lets the cloth play itself. It reads the picture from left to right, and a thread sounds wherever its colour changes, so new dye changes the tune.
+- **Mood** changes the scale: calm, bright, sad or mysterious.
+- **Scissors** cut a thread. It falls silent and leaves a hole. The **needle** sews it up again with gold.
+- **Dip it in** a dye of your choice, or let each touch be a surprise.
+- **Wind** crosses the cloth and plays it softly when nobody has touched it for 20 seconds. It keeps still if your device asks for less motion.
+- **Listen** lets the cloth play itself. It reads the picture from left to right, and a thread sounds wherever its colour changes, so new dye changes the tune. It can read slowly or fast.
 - **New cloth** weaves another of the 12 pictures, in one of five sets of dyes.
 
 The cross on the label folds the controls away to a menu icon. Click the icon to bring them back.
 
 ## Record it
 
-- **Record** captures up to three minutes of notes, dye and new cloths.
+- **Record** captures up to three minutes of notes, dye, cuts, mending and new cloths.
 - **Play back** repeats the performance and repaints the picture, then returns you to the cloth you had.
 - **Add layer** plays your take while you record more on top.
 - **Loop** repeats it. **Save sound** exports a WAV file.
@@ -59,6 +63,7 @@ TypeScript in strict mode, Tailwind CSS 4 and Vite. Nothing else is needed at ru
 | `renderer.ts`, `cloth.frag.glsl` | Draw every thread in a WebGL 2 shader |
 | `player.ts` | Turns touches, and the picture itself, into notes |
 | `design.ts` | What makes a cloth itself: its picture, dyes and seed, in a form that can be saved |
+| `wind.ts` | Plays the cloth when nobody else does |
 | `instruments.ts` | Picks the recording for each note, and shifts it to the right pitch |
 | `recordings.ts` | Fetches each instrument when it is first needed |
 | `sound.ts` | Plays the notes, and writes WAV files |
@@ -69,7 +74,7 @@ To add a picture, write its function in `pictures.ts` and add it to the end of `
 
 ## Test it
 
-`pnpm build && pnpm test` checks the built site in a real browser: recording and playback, old recordings, and the pitch and loudness of every instrument. It needs [agent-browser](https://www.npmjs.com/package/agent-browser).
+`pnpm build && pnpm test` checks the built site in a real browser: recording and playback, old recordings, cutting and mending, the wind, and the pitch and loudness of every instrument. It takes about a minute. It needs [agent-browser](https://www.npmjs.com/package/agent-browser).
 
 ## Credits
 

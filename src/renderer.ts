@@ -1,4 +1,5 @@
 import type { Cloth } from './cloth';
+import { Dye } from './dyes';
 import fragment from './cloth.frag.glsl?raw';
 
 const VERTEX = `#version 300 es
@@ -7,7 +8,7 @@ void main() {
   gl_Position = vec4(p, 0, 1);
 }`;
 
-const UNIFORMS = ['size', 'dpr', 's', 'T', 'rows', 'hand', 'grid', 'W', 'F', 'O'] as const;
+const UNIFORMS = ['size', 'dpr', 's', 'T', 'rows', 'hand', 'grid', 'gilt', 'W', 'F', 'O'] as const;
 type Uniforms = Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
 
 export interface HandView { x: number; y: number; amount: number }
@@ -58,7 +59,7 @@ export class Renderer {
       cloth.dirty = false;
     }
     gl.activeTexture(gl.TEXTURE2);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32F, Math.max(cols, rows), 1, 0, gl.RG, gl.FLOAT, cloth.offsets);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, Math.max(cols, rows), 1, 0, gl.RGBA, gl.FLOAT, cloth.offsets);
     gl.viewport(0, 0, width, height);
     gl.uniform2f(at.size, cloth.width, cloth.height);
     gl.uniform1f(at.dpr, width / cloth.width);
@@ -67,6 +68,8 @@ export class Renderer {
     gl.uniform1f(at.rows, rows);
     gl.uniform3f(at.hand, hand.x, hand.y, hand.amount);
     gl.uniform2i(at.grid, cols, rows);
+    const [red, green, blue] = cloth.dyes[Dye.weld];
+    gl.uniform3f(at.gilt, red / 255, green / 255, blue / 255);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 }

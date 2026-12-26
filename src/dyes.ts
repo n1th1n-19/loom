@@ -5,6 +5,15 @@ export const Dye = { madder: 0, rose: 1, indigo: 2, sky: 3, linen: 4, weld: 5 } 
 export type DyeIndex = (typeof Dye)[keyof typeof Dye];
 export type Pot = readonly [Rgb, Rgb, Rgb, Rgb, Rgb, Rgb];
 
+/** What to call each dye, in the same order as POTS. */
+export const DYE_NAMES: readonly (readonly string[])[] = [
+  ['red', 'rose', 'indigo', 'sky blue', 'linen', 'yellow'],
+  ['brown', 'tan', 'dark slate', 'sage', 'linen', 'yellow'],
+  ['crimson', 'pink', 'plum', 'lilac', 'linen', 'yellow'],
+  ['teal', 'mint', 'navy', 'coral', 'linen', 'yellow'],
+  ['orange', 'apricot', 'wine', 'dusty pink', 'linen', 'lemon'],
+];
+
 /** Add new ones at the end only: saved cloths remember their place in this list. */
 export const POTS: readonly Pot[] = [
   // madder and indigo

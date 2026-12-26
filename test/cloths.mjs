@@ -27,5 +27,21 @@ check('a bare seed is read as its old cloth', readDesign(19)?.picture === 7 && r
 check('a saved design is read back', readDesign({ v: 1, seed: 5, picture: 11, pot: 4 })?.picture === 11);
 const bad = [null, undefined, 'x', -1, 1.5, {}, { v: 2, seed: 1, picture: 1, pot: 1 }, { v: 1, seed: 1, picture: 999, pot: 1 }, { v: 1, seed: 1, picture: 1, pot: -1 }];
 check('nonsense is refused', bad.every((d) => readDesign(d) === undefined));
+
+const { choose } = await server.ssrLoadModule('/src/instruments.ts');
+const names = ['40', '52', '64', '76', '52s'];
+const heard = (n, mood, volume = 0.5) => {
+  const { name, rate } = choose('harp', n, volume, mood, names);
+  return Math.round(parseInt(name, 10) + 12 * Math.log2(rate));
+};
+const scale = (mood) => [5, 6, 7, 8, 9, 10].map((n) => heard(n, mood) - 55).join(' ');
+check('each mood has its own scale', scale('calm') === '0 3 5 7 10 12' && scale('bright') === '0 2 4 7 9 12' && scale('sad') === '0 2 3 7 8 12' && scale('mysterious') === '0 1 5 7 10 12');
+check('a hard note is short', choose('cello', 5, 0.7, 'calm', names).name === '52s' && choose('cello', 5, 0.5, 'calm', names).name === '52');
+
+const cloth = new Cloth();
+cloth.resize(900, 640);
+cloth.weave();
+const cuts = [cloth.cut(0, 10, 50), cloth.cut(0, 10, 60), cloth.isCut(0, 10), cloth.isCut(1, 10), cloth.mend(0, 10, 90), cloth.mend(0, 10, 55), cloth.isCut(0, 10), cloth.cut(0, 10, 20)];
+check('threads cut once, mend only near the hole, and can be cut again', cuts.join() === 'true,false,true,false,false,true,false,true');
 await server.close();
 process.exit(wrong ? 1 : 0);

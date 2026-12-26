@@ -13,6 +13,19 @@
   .action {
     @apply min-h-11 cursor-pointer whitespace-nowrap font-bold underline underline-offset-4 hover:text-madder focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-madder;
   }
+  .choice {
+    @apply min-h-11 min-w-0 flex-1 cursor-pointer border-b-[1.5px] border-indigo bg-linen px-1 font-bold hover:text-madder focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-madder;
+  }
+  .tab {
+    @apply min-h-11 cursor-pointer border-b-[3px] border-indigo/25 font-bold hover:text-madder focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-madder aria-expanded:border-madder aria-expanded:text-madder;
+  }
+  .tool {
+    @apply flex min-h-11 cursor-pointer items-center justify-center border-[1.5px] border-indigo/40 font-bold hover:text-madder has-checked:border-indigo has-checked:bg-indigo has-checked:text-linen has-focus-visible:outline-2 has-focus-visible:outline-offset-1 has-focus-visible:outline-madder;
+  }
+  .pot {
+    @apply min-h-11 cursor-pointer rounded-full border-4 border-linen outline-[1.5px] outline-indigo/40 has-checked:outline-3 has-checked:outline-indigo has-focus-visible:outline-3 has-focus-visible:outline-madder;
+    background: var(--dye);
+  }
   .credit {
     @apply underline hover:text-madder focus-visible:outline-2 focus-visible:outline-madder;
   }

@@ -1,18 +1,20 @@
-import type { Axis, Stain } from './cloth';
+import type { Axis, Cut, Stain, Worn } from './cloth';
 import { readDesign, same, type Design } from './design';
 import type { DyeIndex } from './dyes';
 import { clamp } from './math';
-import type { Part, Sound } from './sound';
+import type { Mood, Note, Part, Sound } from './sound';
 import type { Stage } from './stage';
 
-export const Kind = { note: 0, shake: 1, dye: 2, cloth: 3 } as const;
+/** These numbers are in saved takes. Add new ones, but never change one. */
+export const Kind = { note: 0, shake: 1, dye: 2, cloth: 3, cut: 4, mend: 5 } as const;
 
 /** What happened, without when. Places are fractions of the cloth, so a take fits any screen. */
 export type Happening =
-  | [kind: typeof Kind.note, part: Part, n: number, volume: number, pan: number]
+  | [kind: typeof Kind.note, part: Part, n: number, volume: number, pan: number, mood?: Mood]
   | [kind: typeof Kind.shake, axis: Axis, thread: number, force: number]
   | [kind: typeof Kind.dye, axis: Axis, thread: number, along: number, dye: DyeIndex]
-  | [kind: typeof Kind.cloth, design: Design];
+  | [kind: typeof Kind.cloth, design: Design]
+  | [kind: typeof Kind.cut | typeof Kind.mend, axis: Axis, thread: number, along: number];
 type TapeEvent = [at: number, ...Happening];
 
 /** A performance, and the cloth it began on, so that playing it back repaints the picture. */
@@ -21,6 +23,8 @@ interface Take {
   ms: number;
   design: Design;
   log: Stain[];
+  /** Missing in takes from before threads could be cut. */
+  cuts?: Cut[];
   /** Columns and rows of the cloth when it was recorded. */
   n: number;
   m: number;
@@ -37,8 +41,6 @@ const AHEAD_MS = 60;
 /** A start time that never arrives: the clock waits for the recordings to load. */
 const NOT_YET = Infinity;
 
-const copy = (stains: Stain[]): Stain[] => stains.map((s) => [...s]);
-
 const clock = (ms: number): string => {
   const seconds = Math.floor(Math.max(0, ms) / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -52,17 +54,19 @@ function restore(): Take | undefined {
     const saved = JSON.parse(localStorage.getItem(STORE) ?? 'null') as SavedTake | null;
     const design = readDesign(saved?.design ?? saved?.seed);
     if (!saved?.ev?.length || !(saved.ms > 0) || !design) return undefined;
-    const { ms, log, n, m } = saved;
+    const { ms, log, cuts, n, m } = saved;
     const ev = saved.ev.flatMap((e): TapeEvent[] => {
       if (e[1] !== Kind.cloth) return [e];
       const next = readDesign(e[2]);
       return next ? [[e[0], Kind.cloth, next]] : [];
     });
-    return { ev, ms, design, log, n, m };
+    return { ev, ms, design, log, cuts, n, m };
   } catch {
     return undefined;
   }
 }
+
+const noteOf = (e: Extract<Happening, [typeof Kind.note, ...unknown[]]>): Note => ({ part: e[1], n: e[2], volume: e[3], pan: e[4], mood: e[5] });
 
 const partsOf = (take: Take): Part[] => [...new Set(take.ev.flatMap((e) => (e[1] === Kind.note ? [e[2]] : [])))];
 
@@ -78,7 +82,7 @@ export class Tape {
   private recording?: Recording;
   private playing?: Playing;
   /** The viewer's own cloth, put back when playback ends. */
-  private kept?: { design: Design; stains: Stain[] };
+  private kept?: Worn;
   private ticker = 0;
   private readonly stage: Stage;
   private readonly sound: Sound;
@@ -107,16 +111,20 @@ export class Tape {
     if (recording && at >= recording.began) recording.ev.push([at - recording.began + later, ...what]);
   }
 
-  /** Dye added by hand during playback stays on the viewer's own cloth. */
-  keep(stain: Stain): void {
-    if (this.kept && same(this.kept.design, this.stage.cloth.design)) this.kept.stains.push([...stain]);
+  /** What is done by hand during playback stays on the viewer's own cloth, if that is the one showing. */
+  keep(done: { stain?: Stain; cut?: Cut }): void {
+    const { kept } = this;
+    if (!kept || !same(kept.design, this.stage.cloth.design)) return;
+    if (done.stain) kept.stains.push(done.stain);
+    const { cut } = done;
+    if (cut) kept.cuts = [...kept.cuts.filter((c) => c[0] !== cut[0] || c[1] !== cut[1]), cut];
   }
 
   record(over = false): void {
     this.stop();
     this.sound.wake();
-    const { design, stains, cols, rows } = this.stage.cloth;
-    this.recording = { began: performance.now(), over, ev: [], design, log: copy(stains), n: cols, m: rows };
+    const { worn, cols, rows } = this.stage.cloth;
+    this.recording = { began: performance.now(), over, ev: [], design: worn.design, log: worn.stains, cuts: worn.cuts, n: cols, m: rows };
     if (over) void this.play();
     else this.changed();
   }
@@ -139,7 +147,7 @@ export class Tape {
     const ev = [...(under?.ev ?? []), ...done.ev].sort((a, b) => a[0] - b[0]).slice(0, MAX_EVENTS);
     this.take = under
       ? { ...under, ev, ms: Math.max(under.ms, ms) }
-      : { ev, ms: ms - lead, design: done.design, log: done.log, n: done.n, m: done.m };
+      : { ev, ms: ms - lead, design: done.design, log: done.log, cuts: done.cuts, n: done.n, m: done.m };
     try {
       localStorage.setItem(STORE, JSON.stringify(this.take));
     } catch {
@@ -158,7 +166,7 @@ export class Tape {
     this.changed();
     await this.sound.gather(partsOf(take));
     if (this.playing !== playing) return;
-    this.kept = { design: this.stage.cloth.design, stains: copy(this.stage.cloth.stains) };
+    this.kept = this.stage.cloth.worn;
     this.onRoll();
     this.rewind(take);
     playing.began = performance.now() + 120;
@@ -174,14 +182,14 @@ export class Tape {
     this.playing = undefined;
     const { kept } = this;
     this.kept = undefined;
-    if (kept && putBack) this.stage.hang(kept.design, kept.stains, false);
+    if (kept && putBack) this.stage.hang(kept, false);
     this.changed();
   }
 
   async file(): Promise<Blob> {
     if (!this.take) throw new Error('Nothing is recorded');
     const notes = this.take.ev.flatMap(([at, ...e]) =>
-      e[0] === Kind.note ? [{ at, part: e[1], n: e[2], volume: e[3], pan: e[4] }] : [],
+      e[0] === Kind.note ? [{ at, ...noteOf(e) }] : [],
     );
     return this.sound.render(notes, this.take.ms);
   }
@@ -212,12 +220,12 @@ export class Tape {
     return clamp(Math.round(fraction * n), 0, n - 1);
   }
 
-  private rewind({ design, log, n, m }: Take): void {
-    const stains = log.map(([axis, thread, along, dye]): Stain => {
+  private rewind({ design, log, cuts = [], n, m }: Take): void {
+    const fit = <T extends Stain | Cut>([axis, thread, along, last]: T): T => {
       const [threads, length] = axis ? [m, n] : [n, m];
-      return [axis, this.place(axis, thread / threads), this.place(axis ? 0 : 1, along / length), dye];
-    });
-    this.stage.hang(design, stains, false);
+      return [axis, this.place(axis, thread / threads), this.place(axis ? 0 : 1, along / length), last] as T;
+    };
+    this.stage.hang({ design, stains: log.map(fit), cuts: cuts.map(fit) }, false);
   }
 
   private reel(take: Take, playing: Playing): void {
@@ -237,7 +245,7 @@ export class Tape {
     const { stage, sound } = this;
     switch (e[0]) {
       case Kind.note:
-        sound.play({ part: e[1], n: e[2], volume: e[3], pan: e[4] }, Math.max(0, at - now) / 1000);
+        sound.play(noteOf(e), Math.max(0, at - now) / 1000);
         break;
       case Kind.shake:
         if (!stage.calm) stage.cloth.tremble(e[1], this.place(e[1], e[2]), e[3]);
@@ -246,7 +254,13 @@ export class Tape {
         stage.cloth.stain(e[1], this.place(e[1], e[2]), this.place(e[1] ? 0 : 1, e[3]), e[4]);
         break;
       case Kind.cloth:
-        stage.hang(e[1], [], true);
+        stage.hang({ design: e[1], stains: [], cuts: [] }, true);
+        break;
+      case Kind.cut:
+        stage.cloth.cut(e[1], this.place(e[1], e[2]), this.place(e[1] ? 0 : 1, e[3]));
+        break;
+      case Kind.mend:
+        stage.cloth.mend(e[1], this.place(e[1], e[2]), this.place(e[1] ? 0 : 1, e[3]));
         break;
     }
     stage.wake();

@@ -40,39 +40,88 @@
       <div id="panel">
         <p id="hint" class="mt-1.5 mb-0.5">Drag across the threads to play them.</p>
 
-        <label for="voice" class="flex items-center gap-2">
-          Strung as
-          <select id="voice" class="min-h-11 min-w-0 flex-1 cursor-pointer border-b-[1.5px] border-indigo bg-linen px-1 font-bold hover:text-madder focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-madder">
-            <option value="harp">Harp</option>
-            <option value="people">People</option>
-            <option value="kalimba">Kalimba</option>
-            <option value="box">Glockenspiel</option>
-            <option value="flute">Flute</option>
-            <option value="cello">Cello</option>
-            <option value="drums">Drums</option>
-            <option value="band">The whole band</option>
-          </select>
-        </label>
-
         <div class="flex justify-between gap-2.5">
           <button id="again" type="button" class="action">New cloth</button>
           <button id="listen" type="button" class="action">Listen</button>
           <button id="sound" type="button" class="action">Mute</button>
         </div>
 
-        <div class="flex justify-between gap-2.5">
-          <button id="rec" type="button" class="action before:mr-1.5 before:inline-block before:size-[11px] before:rounded-full before:bg-madder data-on:before:rounded-none">Record</button>
-          <button id="back" type="button" class="action" hidden>Play back</button>
-          <button id="layer" type="button" class="action" hidden>Add layer</button>
+        <div class="mt-1 grid grid-cols-3 gap-1">
+          <button type="button" class="tab" aria-controls="play" aria-expanded="true">Play</button>
+          <button type="button" class="tab" aria-controls="cloth-tools" aria-expanded="false">Cloth</button>
+          <button type="button" class="tab" aria-controls="take" aria-expanded="false">Record</button>
         </div>
 
-        <div id="more" class="flex justify-between gap-2.5" hidden>
-          <label for="loop" class="flex min-h-11 cursor-pointer items-center gap-2 font-bold">
-            <input id="loop" type="checkbox" class="size-5 accent-madder" />
-            Loop
+        <section id="play" aria-label="Play">
+          <label for="voice" class="flex items-center gap-2">
+            Strung as
+            <select id="voice" class="choice">
+              <option value="harp">Harp</option>
+              <option value="people">People</option>
+              <option value="kalimba">Kalimba</option>
+              <option value="box">Glockenspiel</option>
+              <option value="flute">Flute</option>
+              <option value="cello">Cello</option>
+              <option value="drums">Drums</option>
+              <option value="band">The whole band</option>
+            </select>
           </label>
-          <button id="keep" type="button" class="action">Save sound</button>
-        </div>
+          <label for="mood" class="flex items-center gap-2">
+            Mood
+            <select id="mood" class="choice">
+              <option value="calm">Calm</option>
+              <option value="bright">Bright</option>
+              <option value="sad">Sad</option>
+              <option value="mysterious">Mysterious</option>
+            </select>
+          </label>
+          <label for="speed" class="flex items-center gap-2">
+            Listen speed
+            <select id="speed" class="choice">
+              <option value="slow">Slow</option>
+              <option value="normal" selected>Normal</option>
+              <option value="fast">Fast</option>
+            </select>
+          </label>
+          <label for="wind" class="flex min-h-11 cursor-pointer items-center gap-2">
+            <input id="wind" type="checkbox" checked class="size-5 accent-madder" />
+            Wind plays it when you don't
+          </label>
+        </section>
+
+        <section id="cloth-tools" aria-label="Cloth" hidden>
+          <fieldset class="mt-2 grid grid-cols-3 gap-1">
+            <legend class="sr-only">What is in your hand</legend>
+            <label class="tool"><input type="radio" name="tool" value="hand" checked class="sr-only" />Hand</label>
+            <label class="tool"><input type="radio" name="tool" value="scissors" class="sr-only" />Scissors</label>
+            <label class="tool"><input type="radio" name="tool" value="needle" class="sr-only" />Needle</label>
+          </fieldset>
+          <fieldset class="mt-2 mb-1 grid grid-cols-4 gap-1">
+            <legend class="mb-1">Dip it in</legend>
+            <label class="pot" style="--dye: var(--dye-0)"><input type="radio" name="dye" value="0" class="sr-only" /><span class="sr-only"></span></label>
+            <label class="pot" style="--dye: var(--dye-1)"><input type="radio" name="dye" value="1" class="sr-only" /><span class="sr-only"></span></label>
+            <label class="pot" style="--dye: var(--dye-2)"><input type="radio" name="dye" value="2" class="sr-only" /><span class="sr-only"></span></label>
+            <label class="pot" style="--dye: var(--dye-3)"><input type="radio" name="dye" value="3" class="sr-only" /><span class="sr-only"></span></label>
+            <label class="pot" style="--dye: var(--dye-4)"><input type="radio" name="dye" value="4" class="sr-only" /><span class="sr-only"></span></label>
+            <label class="pot" style="--dye: var(--dye-5)"><input type="radio" name="dye" value="5" class="sr-only" /><span class="sr-only"></span></label>
+            <label class="tool col-span-2"><input type="radio" name="dye" value="" checked class="sr-only" />Surprise me</label>
+          </fieldset>
+        </section>
+
+        <section id="take" aria-label="Record" hidden>
+          <div class="flex justify-between gap-2.5">
+            <button id="rec" type="button" class="action before:mr-1.5 before:inline-block before:size-[11px] before:rounded-full before:bg-madder data-on:before:rounded-none">Record</button>
+            <button id="back" type="button" class="action" hidden>Play back</button>
+            <button id="layer" type="button" class="action" hidden>Add layer</button>
+          </div>
+          <div id="more" class="flex justify-between gap-2.5" hidden>
+            <label for="loop" class="flex min-h-11 cursor-pointer items-center gap-2 font-bold">
+              <input id="loop" type="checkbox" class="size-5 accent-madder" />
+              Loop
+            </label>
+            <button id="keep" type="button" class="action">Save sound</button>
+          </div>
+        </section>
 
         <p id="tape" role="status" class="text-sm empty:hidden"></p>
 

@@ -1,13 +1,15 @@
-import type { Axis, Stain } from './cloth';
+import type { Axis, Cut, Stain } from './cloth';
 import { another, FIRST, nameOf, type Design } from './design';
+import { DYE_NAMES, type DyeIndex } from './dyes';
 import { clamp } from './math';
-import { Player } from './player';
-import { Sound, type Voice } from './sound';
+import { Player, type Speed, type Tool } from './player';
+import { Sound, type Mood, type Voice } from './sound';
 import { Stage } from './stage';
 import { Kind, Tape } from './tape';
+import { Wind } from './wind';
 
 /** What survives when the host swaps in a new version of the page. */
-interface Session { design: Design; log: Stain[]; muted: boolean; voice: Voice }
+interface Session { design: Design; log: Stain[]; cuts: Cut[]; muted: boolean; voice: Voice; mood: Mood; speed: Speed }
 
 function find<T extends HTMLElement>(id: string, type: new () => T): T {
   const element = document.getElementById(id);
@@ -19,6 +21,12 @@ const button = (id: string) => find(id, HTMLButtonElement);
 const canvas = find('cloth', HTMLCanvasElement);
 const hint = find('hint', HTMLElement);
 const voice = find('voice', HTMLSelectElement);
+const mood = find('mood', HTMLSelectElement);
+const speed = find('speed', HTMLSelectElement);
+const windy = find('wind', HTMLInputElement);
+const tabs = [...document.querySelectorAll<HTMLButtonElement>('.tab')];
+const choices = (name: string) => [...document.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)];
+const [tools, dyes] = [choices('tool'), choices('dye')];
 const loop = find('loop', HTMLInputElement);
 const label = find('label', HTMLElement);
 const panel = find('panel', HTMLElement);
@@ -31,14 +39,31 @@ function start(stage: Stage, session: Partial<Session>): void {
   const sound = new Sound();
   const tape = new Tape(stage, sound);
   const player = new Player(stage, sound, tape);
+  const wind = new Wind(stage, sound);
   let touched = false;
 
   const save = () => {
-    const state: Session = { design: cloth.design, log: cloth.stains, muted: sound.muted, voice: sound.voice };
+    const state: Session = { design: cloth.design, log: cloth.stains, cuts: cloth.worn.cuts, muted: sound.muted, voice: sound.voice, mood: sound.mood, speed: player.speed };
     window.claude?.hot?.snapshot(() => state);
   };
   const showName = () => {
     hint.textContent = nameOf(cloth.design) + (touched ? '' : '. Drag across the threads to play it.');
+  };
+  const HOLDING: Record<Tool, () => void> = {
+    hand: showName,
+    scissors: () => (hint.textContent = 'Cut a thread and it falls silent.'),
+    needle: () => (hint.textContent = 'Draw the needle over a hole to sew it up with gold.'),
+  };
+  const hold = (tool: Tool) => {
+    player.tool = tool;
+    for (const input of tools) input.checked = input.value === tool;
+    HOLDING[tool]();
+  };
+  const showDyes = () => {
+    cloth.dyes.forEach((colour, d) => {
+      label.style.setProperty(`--dye-${d}`, `rgb(${colour.join(' ')})`);
+      dyes[d].nextElementSibling!.textContent = DYE_NAMES[cloth.design.pot][d];
+    });
   };
   const showMute = () => {
     mute.textContent = sound.muted ? 'Unmute' : 'Mute';
@@ -46,6 +71,7 @@ function start(stage: Stage, session: Partial<Session>): void {
 
   stage.onWeave = () => {
     showName();
+    showDyes();
     player.restart();
     save();
   };
@@ -72,6 +98,10 @@ function start(stage: Stage, session: Partial<Session>): void {
     if (status.textContent !== message) status.textContent = message;
   };
 
+  // ---- wind
+  wind.isBusy = () => player.listening || tape.isPlaying || tape.isRecording;
+  for (const type of ['pointerdown', 'pointermove', 'keydown']) document.addEventListener(type, () => wind.settle(), { passive: true });
+
   // ---- pointer
   let held: { id: number; x: number; y: number } | undefined;
   const reach = (e: PointerEvent) => {
@@ -97,9 +127,9 @@ function start(stage: Stage, session: Partial<Session>): void {
     reach(e);
     const [col, row] = [cloth.threadAt(e.offsetX), cloth.threadAt(e.offsetY)];
     player.dip(col, row);
-    player.pluck(0, col, row);
-    player.pluck(1, row, col, 0.6);
-    if (!touched) {
+    player.touch(0, col, row);
+    player.touch(1, row, col, 0.6);
+    if (!touched && player.tool === 'hand') {
       touched = true;
       showName();
     }
@@ -117,7 +147,7 @@ function start(stage: Stage, session: Partial<Session>): void {
       for (let i = first; i !== last; ) {
         i += way;
         const k = (i - first) / (last - first);
-        player.pluck(axis, i, cloth.threadAt(axis ? x + dx * k : y + dy * k), force);
+        player.touch(axis, i, cloth.threadAt(axis ? x + dx * k : y + dy * k), force);
       }
     };
     cross(0, x, e.offsetX);
@@ -149,8 +179,8 @@ function start(stage: Stage, session: Partial<Session>): void {
     [cursor.x, cursor.y] = [col / cloth.cols, row / cloth.rows];
     hand.reach((col - 0.5) * cloth.pitch, (row - 0.5) * cloth.pitch, stage.calm ? 0.3 : 0.5);
     if (!e.repeat) player.dip(col, row);
-    if (move[0]) player.pluck(0, col, row, 0.8);
-    else player.pluck(1, row, col, 0.8);
+    if (move[0]) player.touch(0, col, row, 0.8);
+    else player.touch(1, row, col, 0.8);
   });
   canvas.addEventListener('blur', letGo);
 
@@ -159,7 +189,38 @@ function start(stage: Stage, session: Partial<Session>): void {
     const design = another(cloth.design);
     if (tape.isPlaying && !tape.isRecording) tape.stop(false);
     tape.jot([Kind.cloth, design]);
-    stage.hang(design, [], true);
+    stage.hang({ design, stains: [], cuts: [] }, true);
+    hold('hand');
+  });
+  for (const tab of tabs) {
+    tab.addEventListener('click', () => {
+      for (const each of tabs) {
+        const open = each === tab && each.getAttribute('aria-expanded') !== 'true';
+        each.setAttribute('aria-expanded', String(open));
+        find(each.getAttribute('aria-controls')!, HTMLElement).hidden = !open;
+      }
+    });
+  }
+  for (const input of tools) input.addEventListener('change', () => hold(input.value as Tool));
+  for (const input of dyes) {
+    input.addEventListener('change', () => {
+      player.pot = input.value ? (Number(input.value) as DyeIndex) : undefined;
+      if (player.tool !== 'hand') hold('hand');
+    });
+  }
+  mood.addEventListener('change', async () => {
+    sound.mood = mood.value as Mood;
+    sound.wake();
+    save();
+    if ((await sound.gather()) && !player.listening) player.demonstrate();
+  });
+  speed.addEventListener('change', () => {
+    player.speed = speed.value as Speed;
+    save();
+  });
+  windy.addEventListener('change', () => {
+    wind.enabled = windy.checked;
+    remember(STILL, !windy.checked);
   });
   voice.addEventListener('change', async () => {
     const chosen = voice.value as Voice;
@@ -193,16 +254,37 @@ function start(stage: Stage, session: Partial<Session>): void {
 
   // ---- begin
   if (session.voice) voice.value = sound.voice = session.voice;
+  if (session.mood) mood.value = sound.mood = session.mood;
+  if (session.speed) speed.value = player.speed = session.speed;
+  wind.enabled = windy.checked = !recall(STILL);
   sound.muted = session.muted ?? false;
   tape.loop = loop.checked;
   showMute();
   tape.changed();
-  stage.hang(session.design ?? FIRST, session.log ?? [], !session.design);
+  stage.hang({ design: session.design ?? FIRST, stains: session.log ?? [], cuts: session.cuts ?? [] }, !session.design);
   stage.open();
   void sound.gather();
 }
 
 const FOLDED = 'loom-folded';
+const STILL = 'loom-still';
+
+/** Keep a yes or no on this device. */
+function remember(name: string, yes: boolean): void {
+  try {
+    localStorage.setItem(name, yes ? '1' : '');
+  } catch {
+    // Storage is blocked. The choice still lasts until the page closes.
+  }
+}
+
+function recall(name: string): boolean {
+  try {
+    return localStorage.getItem(name) === '1';
+  } catch {
+    return false;
+  }
+}
 
 /** Shrink the label to a menu icon, or open it again. The choice is remembered on this device. */
 function setFolded(folded: boolean): void {
@@ -210,19 +292,7 @@ function setFolded(folded: boolean): void {
   label.toggleAttribute('data-folded', folded);
   fold.setAttribute('aria-expanded', String(!folded));
   fold.title = folded ? 'Show the controls' : 'Hide the controls';
-  try {
-    localStorage.setItem(FOLDED, folded ? '1' : '');
-  } catch {
-    // Storage is blocked. The label still folds until the page closes.
-  }
-}
-
-function wasFolded(): boolean {
-  try {
-    return localStorage.getItem(FOLDED) === '1';
-  } catch {
-    return false;
-  }
+  remember(FOLDED, folded);
 }
 
 async function saveFile(filename: string, make: () => Promise<Blob>): Promise<string> {
@@ -256,7 +326,7 @@ function boot(state: unknown): void {
   start(stage, (state ?? {}) as Partial<Session>);
 }
 
-if (wasFolded()) setFolded(true);
+if (recall(FOLDED)) setFolded(true);
 const hot = window.claude?.hot;
 if (hot?.ready) hot.ready(boot);
 else boot(hot?.data);
