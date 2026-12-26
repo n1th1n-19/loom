@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Loom</title>
+<meta name="claude:search" content="Loom is an interactive artwork: a full-screen woven cloth in madder red, indigo and linen that weaves itself on arrival. Move over it to part the threads, drag to pluck them like harp strings and leave dye behind, weave a new cloth, or let the cloth play its own picture as a tune on harp, kalimba, music box, flute, cello, drums or recorded human voices, with real claps and stomps. Record a performance, add layers, play it back or save it as audio. Generative textile art, ikat tapestry, playable instrument.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@500;700&family=Jacquard+24&display=swap">
+<style>
+:root{color-scheme:dark;--ground:#16090f;--linen:#eadfc6;--indigo:#1b2a60;--madder:#a31f2c}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:var(--ground);overflow:hidden;font:500 16px/1.3 "Alegreya Sans",Candara,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;outline:0}
+canvas:focus-visible{outline:3px solid var(--linen);outline-offset:-6px}
+/* the maker's label, sewn into the corner */
+aside{position:fixed;right:20px;bottom:20px;width:272px;padding:14px 16px 8px;background:var(--linen);color:var(--indigo);box-shadow:0 2px 3px #0009}
+aside::before{content:"";position:absolute;inset:5px;border:1.5px dashed var(--madder);pointer-events:none}
+aside{max-height:calc(100% - 24px);overflow-y:auto}
+h1{margin:0;font:400 46px/.9 "Jacquard 24",Georgia,serif;color:var(--madder)}
+p{margin:6px 0 2px}
+.row{display:flex;justify-content:space-between;gap:10px}
+[hidden]{display:none!important}
+h1 button{min-height:44px;font:inherit;color:inherit;text-decoration:none}
+#rec::before{content:"";display:inline-block;width:11px;height:11px;margin-right:6px;border-radius:50%;background:var(--madder)}
+#rec.on::before{border-radius:0}
+input{width:20px;height:20px;margin:0;color-scheme:light;accent-color:var(--madder)}
+.row label{min-height:44px;font-weight:700;cursor:pointer}
+#tape{margin:0;font-size:14px}
+#tape:empty{display:none}
+button{position:relative;white-space:nowrap;min-height:44px;padding:0;border:0;background:none;color:inherit;font:700 16px/1 "Alegreya Sans",Candara,sans-serif;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+button:hover{color:var(--madder)}
+summary{padding:10px 0;font-size:14px;cursor:pointer}
+summary:hover,a:hover{color:var(--madder)}
+details p{margin:0 0 10px;font-size:14px}
+a{color:inherit}
+label{display:flex;align-items:center;gap:8px}
+select{flex:1;min-width:0;min-height:44px;padding:0 4px;border:0;border-bottom:1.5px solid var(--indigo);background:var(--linen);color:var(--indigo);color-scheme:light;font:700 16px/1 "Alegreya Sans",Candara,sans-serif;cursor:pointer}
+select:hover{color:var(--madder)}
+button:focus-visible,select:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--madder);outline-offset:2px}
+@media(max-width:520px){aside{right:12px;bottom:12px;width:256px}h1{font-size:38px}}
+</style>
+</head>
+<body>
+<canvas id="cloth" tabindex="0" role="application" aria-label="A woven cloth you can play. Left and right arrows pluck the upright threads, up and down arrows pluck the crossing threads."></canvas>
+<aside>
+  <h1><button id="fold" type="button" aria-expanded="true" aria-controls="panel" title="Fold the label">Loom</button></h1>
+  <div id="panel">
+  <p id="hint">Drag across the threads to play them.</p>
+  <label for="voice">Strung as <select id="voice"><option value="harp">Harp</option><option value="people">People</option><option value="kalimba">Kalimba</option><option value="box">Music box</option><option value="flute">Flute</option><option value="cello">Cello</option><option value="drums">Drums</option><option value="band">The whole band</option></select></label>
+  <div class="row"><button id="again" type="button">New cloth</button><button id="listen" type="button">Listen</button><button id="sound" type="button">Mute</button></div>
+  <div class="row tape"><button id="rec" type="button">Record</button><button id="back" type="button" hidden>Play back</button><button id="layer" type="button" hidden>Add layer</button></div>
+  <div class="row tape" id="more" hidden><label for="loop"><input id="loop" type="checkbox"> Loop</label><button id="keep" type="button">Save sound</button></div>
+  <p id="tape" role="status"></p>
+  <details><summary>Who is singing</summary>
+  <p>Real people, recorded. Voices from <a href="https://zenodo.org/records/1442513">VocalSet</a> by Wilkins, Seetharaman, Wahl and Pardo, <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, trimmed, retuned and layered. <a href="https://github.com/sfzinstruments/body_percussion">Claps, snaps and stomps</a> and <a href="https://commons.wikimedia.org/wiki/File:Woman_humming_a_nondescript_tune.wav">humming by PSsoundproject</a>, CC0.</p></details>
+  </div>
+</aside>
+
+<script type="x-shader" id="frag">#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+uniform vec2 size; uniform float dpr, s, T, rows; uniform vec3 hand; uniform ivec2 grid;
+uniform sampler2D W, F, O;   // warp colour + "warp on top" bit, weft colour, thread offsets
+out vec4 outc;
+float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+ivec2 cl(int i,int j){return clamp(ivec2(i,j),ivec2(0),grid-1);}
+float top(int i,int j){return step(.5,texelFetch(W,cl(i,j),0).a);}
+float yarn(float d,float a,float id){
+  return 1.+.13*sin(6.283*(a/s*1.7+d*.55+id*.37))+.22*(noise(vec2(a*.9,d*3.+id*17.))-.5)+.16*(noise(vec2(a*.035,id*9.))-.5);}
+void main(){
+  vec2 p=vec2(gl_FragCoord.x,size.y*dpr-gl_FragCoord.y)/dpr;
+  vec2 v=p-hand.xy; float R=s*11.;
+  float m=1.-hand.z*exp(-dot(v,v)/(R*R));
+  vec2 q=hand.xy+v*m;
+  float r=s*.475;
+  int ci=int(floor(q.x/s))+1, cj=int(floor(q.y/s))+1, wi=0, fj=0;
+  float dw=9., df=9.;
+  float pinX=sin(3.1416*clamp(q.y/size.y,0.,1.)), pinY=sin(3.1416*clamp(q.x/size.x,0.,1.));
+  for(int k=-2;k<=2;k++){
+    int i=clamp(ci+k,0,grid.x-1), j=clamp(cj+k,0,grid.y-1);
+    float reach=(T-hash(vec2(i,3))*.5)/.8*size.y;
+    float a=((q.x-(float(i)-.5)*s)/m-texelFetch(O,ivec2(i,0),0).r*pinX)/r;
+    if(abs(a)<abs(dw)&&q.y<reach){dw=a;wi=i;}
+    float run=(T-.8-(rows-float(j))*3./rows)/.5*size.x;
+    float x=(j&1)==0?q.x:size.x-q.x;
+    float b=((q.y-(float(j)-.5)*s)/m-texelFetch(O,ivec2(j,0),0).g*pinY)/r;
+    if(abs(b)<abs(df)&&x<run){df=b;fj=j;}
+  }
+  bool hw=abs(dw)<1., hf=abs(df)<1.;
+  vec3 L=normalize(vec3(-.5,-.6,.75)), col=vec3(.075,.03,.05);
+  float gx=q.x/s+.5, gy=q.y/s+.5;
+  float sx=smoothstep(0.,1.,fract(gx)), sy=smoothstep(0.,1.,fract(gy));
+  int i0=int(floor(gx)), j0=int(floor(gy));
+  float zw=sqrt(max(0.,1.-dw*dw)), zf=sqrt(max(0.,1.-df*df));
+  float a0=top(wi,j0),a1=top(wi,j0+1),b0=1.-top(i0,fj),b1=1.-top(i0+1,fj);
+  float ew=mix(a0,a1,sy), ef=mix(b0,b1,sx);
+  bool warp=hw&&(!hf||ew+.4*zw>ef+.4*zf);
+  if(warp){
+    vec3 c=mix(texelFetch(W,cl(wi,j0),0).rgb,texelFetch(W,cl(wi,j0+1),0).rgb,sy);
+    vec3 n=normalize(vec3(dw,-(a1-a0)*.8*sin(3.1416*sy),zw+.35));
+    col=c*(.42+.72*max(0.,dot(n,L)))*mix(.62,1.,ew)*yarn(dw,q.y,float(wi));
+  }else if(hf){
+    vec3 c=mix(texelFetch(F,cl(i0,fj),0).rgb,texelFetch(F,cl(i0+1,fj),0).rgb,sx);
+    vec3 n=normalize(vec3(-(b1-b0)*.8*sin(3.1416*sx),df,zf+.35));
+    col=c*(.42+.72*max(0.,dot(n,L)))*mix(.62,1.,ef)*yarn(df,q.x,float(fj)+.5);
+  }
+  // slow folds, so the cloth hangs instead of lying flat
+  float fold=noise(vec2(p.x*.0052+p.y*.0012,p.y*.0009+4.));
+  col*=.8+.46*smoothstep(.15,.85,fold);
+  outc=vec4(col,1.);
+}
+</script>
+
+<script>
+{
+const $=id=>document.getElementById(id), cv=$('cloth');
+const calm=matchMedia('(prefers-reduced-motion:reduce)');
+// five dye pots; every pot fills the same six roles
+const POTS=[
+  [[172,38,40],[219,122,104],[30,45,98],[104,142,178],[232,218,186],[250,196,30]],   // madder and indigo
+  [[122,64,42],[208,142,96],[30,50,58],[112,152,148],[236,222,190],[250,196,30]],    // walnut and iron
+  [[164,24,80],[228,128,146],[50,28,74],[150,128,188],[238,222,206],[255,192,40]],   // cochineal
+  [[14,102,110],[118,188,176],[16,38,72],[230,118,90],[236,226,202],[250,204,50]],   // sea
+  [[206,98,24],[238,172,90],[90,24,44],[194,82,94],[242,228,198],[252,232,70]]       // marigold
+].map(([madder,rose,indigo,sky,linen,weld])=>({madder,rose,indigo,sky,linen,weld}));
+let DYE=POTS[0];
+const NAMES=['Low sun','Arches','Lozenges','Moon over water','Mountains','Waves','Tree of life','Shoal','Comet','Bloom','Steps','Village at night'];
+const kindOf=n=>n===7?0:n%12;
+let gl,U={},tex={},w,h,s,N,M,W,F,off,seed=7,log=[],muted=false,gold=0;
+let rec=null,tape=null,take=null,before=null,start=0,touched=false,step=0,dirty=true,raf=0,last=0;
+const shakes=new Map(),bleeds=new Map();
+const hand={x:-999,y:-999,tx:0,ty:0,a:0,ta:0,va:0};
+
+const rng=n=>()=>{n|=0;n=n+0x6D2B79F5|0;let t=Math.imul(n^n>>>15,1|n);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+// ---- the picture: x and y are measured from the centre, in units of the short side
+function picture(kind,r){
+  const {madder,rose,indigo,sky,linen}=DYE;
+  const [A,B,C,D]=[[madder,indigo,linen,rose],[indigo,madder,linen,sky],[linen,madder,indigo,rose],[madder,linen,indigo,sky]][kind===0&&seed===7?0:kind===6||kind===10?Math.floor(r()*2):kind===5||kind===7||kind===8||kind===11?0:Math.floor(r()*4)];
+  const horizon=.06+r()*.1, cx=(r()-.5)*.16, R=.36+r()*.05, step=.075+r()*.02;
+  if(kind===0) return (x,y)=>{                       // a low sun and its reflection
+    const d=Math.hypot(x-cx,y-horizon+.1), t=y-horizon;
+    if(t<0) return d<R*.8?C:d<R*.98?D:A;
+    const lane=Math.floor(t/.052), into=t/.052-lane, half=R*([1.02,.86,.94,.62,.72,.4,.5,.24,.3][lane]??.12);
+    if(into<.56&&Math.abs(x-cx-.03*Math.sin(lane*2.4))<half) return lane%3===1?D:C;
+    return B};
+  if(kind===1) return (x,y)=>{                       // nested arches
+    const px=((x+9.0)%.92)-.46, top=y-.02, d=top<0?Math.hypot(px,top):Math.abs(px);
+    const k=Math.floor(d/step); return d<.42?[C,A,C,D,B,C][k%6]:(y>.4?B:A)};
+  if(kind===2) return (x,y)=>{                       // great lozenges
+    const px=Math.abs(((x+9.5)%1)-.5), d=px+Math.abs(y)*.95, k=Math.floor(d/step);
+    return Math.abs(y)>.45?B:[C,B,C,A,D,A][k%6]};
+  const wrap=(v,n)=>((v%n)+n)%n-n/2, chance=n=>{const v=Math.sin(n*127.1+seed)*43758.5453;return v-Math.floor(v)};
+  if(kind===4){                                      // ridges, near ones over far ones
+    const p=[r(),r(),r()];
+    const ridge=(x,b,a,f,o)=>b-a*(1-2*Math.abs(wrap(x*f+o,1)))-.03*Math.abs(wrap(x*f*4+o,1));
+    return (x,y)=>{
+      const far=ridge(x,.02,.24,1.15,p[0]),mid=ridge(x,.22,.22,1.6,p[1]),near=ridge(x,.42,.2,1.1,p[2]);
+      if(y>near) return (y-near)%.12<.022?C:A;
+      if(y>mid) return B;
+      if(y>far) return y-far<.055?C:D;
+      return Math.hypot(x-cx*3,y+.32)<.1?C:A}}
+  if(kind===5) return (x,y)=>{                       // overlapping wave scales
+    const wide=.42,tall=.115;
+    for(let k=Math.floor((y+3)/tall)+2;;k--){const d=Math.hypot(wrap(x+(k&1)*wide/2,wide),y+3-k*tall);
+      if(d<wide/2) return [B,B,D,B,C,A,C][Math.min(6,Math.floor(d/.031))]}};
+  if(kind===6) return (x,y)=>{                       // a tree with fruit on every branch
+    const px=Math.abs(x);
+    if(y>.38) return (y-.38)%.09<.026?C:B;
+    if(Math.hypot(px,y+.4)<.05) return D;
+    for(let k=0;k<4;k++){const len=.36-k*.075,b=.24-k*.15,ty=b-len*.55,f=Math.hypot(px-len,ty-y);
+      if(f<.03) return B; if(f<.064) return k%2?D:C;
+      if(px<len&&Math.abs(y-(b-px*.55))<.013) return C}
+    return px<.024+Math.max(0,y-.28)*.35&&y>-.36?C:A};
+  if(kind===7) return (x,y)=>{                       // fish swimming both ways
+    const row=Math.floor((y+3)/.2),way=row&1?1:-1,u=wrap(x+row*.17,.5)*way,v=wrap(y+3,.2);
+    if(Math.hypot(u-.1,v+.012)<.013) return B;
+    if((u/.155)**2+(v/.064)**2<1) return u>.05?C:Math.floor((u+1)/.036)%2?C:D;
+    return u<-.12&&u>-.215&&Math.abs(v)<(-u-.1)*.62?C:row%4===1?A:B};
+  if(kind===8) return (x,y)=>{                       // a comet falling to the left
+    const X=x+.26,Y=y-.16,a=X*.86-Y*.5,b=X*.5+Y*.86,d=Math.hypot(X,Y);
+    if(d<.1) return C; if(d<.145) return D;
+    const w=.13+a*.16; if(a>0&&Math.abs(b)<w) return [C,B,D,B,C,B,D][Math.floor((b+w)/w*3.49)];
+    const gx=Math.floor(x/.17),gy=Math.floor(y/.17);
+    return chance(gx*13+gy*57)>.72&&Math.abs(wrap(x,.17))+Math.abs(wrap(y,.17))<.02?C:B};
+  if(kind===9) return (x,y)=>{                       // one open flower
+    const d=Math.hypot(x,y+.04),a=Math.atan2(y+.04,x),q=d/(.3+.14*Math.abs(Math.cos(a*4)));
+    if(d<.05) return B; if(d<.1) return C;
+    if(q<1) return [A,D,C,D,A,C][Math.min(5,Math.floor(q*6))];
+    return Math.abs(y)>.47&&Math.abs(y)<.5?C:B};
+  if(kind===10) return (x,y)=>{                      // kilim steps
+    const k=Math.floor((y+3-Math.floor(Math.abs(wrap(x,.64))/.04)*.04)/.08);return [A,C,B,D,B,C][k%6]};
+  if(kind===11) return (x,y)=>{                      // gabled houses under a moon
+    for(const [o,base,tone] of [[.12,.58,A],[0,.32,D]]){const n=Math.floor((x+o)/.24),u=wrap(x+o,.24),t=base-.26-.16*chance(n+o*99),roof=t-.1+Math.abs(u)*.85;
+      if(Math.abs(u)<.112&&y>roof){if(y<t) return C;
+        return Math.abs(wrap(u,.1))>.022&&Math.abs(wrap(y-t,.11))<.03&&chance(n*7+Math.floor((y-t)/.11)*3+(u>0?1:0))>.3?(tone===A?C:B):tone}}
+    return Math.hypot(x-cx*2,y+.34)<.085?C:B};
+  return (x,y)=>{                                    // moon over water
+    const d=Math.hypot(x-cx,y+.17);
+    if(d<.25) return d<.17?C:D;
+    if(y<horizon+.06) return A;
+    const t=y-horizon, half=.1+.3*Math.abs(Math.sin(t*31));
+    return Math.abs(x-cx)<half&&t%.07<.038?C:B};
+}
+const lift=(c,i,j)=>[(i+j&3)<2, ((j>>3&1?i-j:i+j)&3)<2, (Math.abs(i%16-8)+Math.abs(j%16-8)&3)<2, (i+j&1)===0][c];
+
+function weave(){
+  DYE=POTS[seed===7?0:Math.floor(seed/12)%5];
+  const r=rng(seed), kind=kindOf(seed), pic=picture(kind,r);
+  const u=Math.min(w,h), tones=Object.values(DYE);
+  W=new Uint8Array(N*M*4);F=new Uint8Array(N*M*4);off=new Float32Array(Math.max(N,M)*2);
+  // each thread was dyed before weaving and slips a little: that is what feathers the edges
+  const slip=n=>{let v=0;return Array.from({length:n},()=>(v=v*.45+(r()-.5)*.046,v))};
+  const sw=slip(N),sf=slip(M),tw=sw.map(()=>.9+r()*.17),tf=sf.map(()=>.86+r()*.17);
+  gold=clamp(Math.round(N*(r()<.5?.2:.8)),1,N-2);
+  for(let j=0;j<M;j++)for(let i=0;i<N;i++){
+    const x=((i-.5)*s-w/2)/u,y=((j-.5)*s-h/2)/u,k=(j*N+i)*4;
+    const a=pic(x,y+sw[i]),b=pic(x+sf[j]*.6,y),g=i===gold;
+    for(let c=0;c<3;c++){W[k+c]=g?DYE.weld[c]:Math.min(255,a[c]*tw[i]);F[k+c]=Math.min(255,b[c]*tf[j])}
+    W[k+3]=(g?j%4>0:lift([0,0,1,2,3,0][tones.indexOf(b)],i,j))?255:0;F[k+3]=255;
+  }
+  $('hint').textContent=NAMES[kind]+(touched?'':'. Drag across the threads to play it.');
+  shakes.clear();bleeds.clear();step=0;
+  for(const [ax,i,c,d] of log) if(i<(ax?M:N)) stain(ax,i,c,tones[d],1,thread(ax,i));
+  dirty=true;
+}
+
+// ---- dye
+const at=(ax,i,c)=>(ax?i*N+c:c*N+i)*4;
+function thread(ax,i){const a=ax?F:W,n=ax?N:M,o=new Uint8Array(n*3);for(let c=0;c<n;c++)for(let k=0;k<3;k++)o[c*3+k]=a[at(ax,i,c)+k];return o}
+function stain(ax,i,mid,dye,t,was){
+  const a=ax?F:W,n=ax?N:M,wide=3+20*Math.sqrt(t),lo=Math.max(0,mid-62),hi=Math.min(n,mid+63);
+  for(let c=lo;c<hi;c++){const g=.9*Math.min(1,t*3)*Math.exp(-(((c-mid)/wide)**2));
+    for(let k=0;k<3;k++)a[at(ax,i,c)+k]=was[c*3+k]*(1-g)+dye[k]*g}
+  dirty=true;
+}
+
+const jot=(later,...e)=>{if(rec&&performance.now()>=rec.t)rec.ev.push([performance.now()-rec.t+later,...e])};
+
+// ---- sound: one buffer per note
+let ac,out,lastNote=-1,lastAt=0,humAt=-1e5;const notes={};
+function rig(c){                              // the same room, live or offline
+  const o=c.createGain(),comp=c.createDynamicsCompressor(),room=c.createConvolver(),wet=c.createGain(),n=c.sampleRate*1.8|0,ir=c.createBuffer(2,n,c.sampleRate);
+  for(let k=0;k<2;k++){const d=ir.getChannelData(k);for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n)**3}
+  room.buffer=ir;wet.gain.value=.22;o.connect(comp);o.connect(room).connect(wet).connect(comp);comp.connect(c.destination);return o}
+function wake(){
+  if(!ac){const C=self.AudioContext||self.webkitAudioContext;if(!C)return;ac=new C();out=rig(ac);out.gain.value=muted?0:.55}
+  if(ac.state!=='running')ac.resume().catch(()=>{});
+  gather();
+}
+const TAU=6.28318;
+// each maker writes one note into d; f is its pitch, n its place on the scale
+const MAKE={
+  harp:{len:2.4,up:1,make(d,f,sr){
+    const P=Math.round(sr/f);let q=0;
+    for(let i=0;i<P;i++){q=q*.55+(Math.random()*2-1)*.45;d[i]=q}
+    for(let i=P;i<d.length;i++)d[i]=.4985*(d[i-P]+(i>P?d[i-P-1]:0));
+    return f*(P+.5)/sr}},
+  kalimba:{len:1.6,up:2,make(d,f,sr){for(let i=0;i<d.length;i++){const t=i/sr;
+    d[i]=Math.sin(TAU*f*t)*Math.exp(-t*4.2)+.28*Math.sin(TAU*f*5.4*t)*Math.exp(-t*26)+.25*(Math.random()*2-1)*Math.exp(-t*240)}}},
+  box:{len:2.4,up:4,make(d,f,sr){const parts=[[1,1,2.2],[2.76,.4,4.5],[5.4,.2,9]].filter(p=>p[0]*f<sr*.45);
+    for(let i=0;i<d.length;i++){const t=i/sr;let v=0;for(const [m,a,k] of parts)v+=a*Math.sin(TAU*f*m*t)*Math.exp(-t*k);d[i]=v}}},
+  flute:{len:1.3,peak:.32,up:2,make(d,f,sr){let air=0;for(let i=0;i<d.length;i++){const t=i/sr,w=TAU*f*t+.9*Math.min(1,t*2)*Math.sin(TAU*5.1*t)*.35;
+    air=air*.8+(Math.random()*2-1)*.2;const env=Math.min(1,t/.07)*Math.min(1,(1.3-t)/.55);
+    d[i]=env*(Math.sin(w)+.22*Math.sin(2*w)+.07*Math.sin(3*w)+air*(.18+.6*Math.exp(-t*22)))}}},
+  cello:{len:1.8,peak:.34,up:1,make(d,f,sr){const top=Math.min(12,Math.floor(4200/f));for(let i=0;i<d.length;i++){const t=i/sr,w=TAU*f*t+Math.min(1,t*1.6)*.32*Math.sin(TAU*5.4*t);
+    let v=0;for(let k=1;k<=top;k++)v+=Math.sin(k*w)/k**1.25;d[i]=v*Math.min(1,t/.11)*Math.min(1,(1.8-t)/.8)}}},
+  drums:{len:.7,up:1,make(d,f,sr,n){                 // deep skin at the bottom, wood and shaker at the top
+    const low=n<6,mid=n<11,base=low?52+n*7:mid?120+(n-6)*24:620+(n-11)*150;let ph=0,was=0;
+    for(let i=0;i<d.length;i++){const t=i/sr,z=Math.random()*2-1;
+      ph+=TAU*base*(1+(low?1.6:mid?.7:0)*Math.exp(-t*34))/sr;
+      d[i]=Math.sin(ph)*Math.exp(-t*(low?7:mid?13:48))+(z-was)*(low?.12:mid?.22:.3)*Math.exp(-t*(mid?70:38));was=z}}},
+};
+// ---- real people: recordings kept in voices.js, fetched on the first touch
+const crowd={};let people=null;
+const gather=()=>people||(people=new Promise((ok,no)=>{const e=document.createElement('script');e.src='voices.js';e.onload=ok;e.onerror=no;document.head.append(e)})
+  .then(()=>Promise.all(Object.entries(self.LOOM_VOICES).map(async([k,v])=>{
+    const b=await ac.decodeAudioData(Uint8Array.from(atob(v),c=>c.charCodeAt(0)).buffer),d=b.getChannelData(0);
+    let at=0;while(at<d.length&&Math.abs(d[at])<.02)at++;           // skip the silence MP3 adds in front
+    crowd[k]={b,rate:1,at:Math.max(0,at/b.sampleRate-.002)}})))
+  .catch(()=>{people=null;if(voice==='people')$('hint').textContent='The recordings did not load. Playing the harp instead.'}));
+const body=n=>(n<3?'stomp':n<6?'chest':n<10?'clap':n<13?'snap':'pop')+(Math.random()<.5?0:1);
+let voice='harp';
+function sound(who,n){
+  if(who==='choir'||who==='body'||who==='hum'){const c=crowd[who==='choir'?'choir'+clamp(n,0,15):who==='body'?body(n):'hum'];
+    if(c||voice!=='people')return c;who='harp'}
+  const id=who+n;if(notes[id])return notes[id];
+  const m=MAKE[who],sr=ac.sampleRate,f=98*m.up*2**((Math.floor(n/5)*12+[0,3,5,7,10][n%5])/12);
+  const b=ac.createBuffer(1,sr*m.len|0,sr),d=b.getChannelData(0),rate=m.make(d,f,sr,n)||1;
+  let peak=0;for(const v of d)peak=Math.max(peak,Math.abs(v));
+  const fade=Math.min(4000,d.length);for(let i=0;i<d.length;i++)d[i]*=(m.peak||.6)/peak*Math.min(1,(d.length-1-i)/fade);
+  return notes[id]={b,rate};
+}
+// in the band every part of the cloth has its own player
+const player=(n,part)=>/choir|body|hum/.test(part)?part:voice==='people'?'choir':voice!=='band'?voice:part||(n>10?'box':n>5?'kalimba':'harp');
+function play(n,vol,pan,delay=0,part){
+  const who=player(n,part);jot(delay*1000,0,who,n,vol,pan);
+  if(ac&&!muted)emit(ac,out,ac.currentTime+delay,who,n,vol,pan);
+}
+function emit(c,to,when,who,n,vol,pan){
+  const got=sound(who,n);if(!got)return;
+  const {b,rate,at=0}=got,src=c.createBufferSource(),g=c.createGain(),p=c.createStereoPanner?.();
+  src.buffer=b;src.playbackRate.value=rate;g.gain.value=vol;src.connect(g);
+  if(p){p.pan.value=pan;g.connect(p).connect(to)}else g.connect(to);
+  src.start(when,at);
+}
+
+// ---- plucking. ax 0 = upright thread, 1 = crossing thread
+let dye=0;                                   // position in DYE
+function contrast(i,j){                      // a dye that will show on the thread under the hand
+  const k=(clamp(j,0,M-1)*N+clamp(i,0,N-1))*4,far=c=>Math.hypot(c[0]-F[k],c[1]-F[k+1],c[2]-F[k+2]);
+  const ok=[0,1,2,3,4].filter(n=>far(Object.values(DYE)[n])>110);return ok[Math.floor(Math.random()*ok.length)]??4;
+}
+function shake(ax,i,force){jot(0,1,ax,i/(ax?M:N),force);tremble(ax,i,force)}
+function tremble(ax,i,force){
+  if(!calm.matches)shakes.set(ax*1e4+i,{ax,i,t:performance.now(),a:s*1.75*force*(Math.random()<.5?-1:1),f:9+6*Math.random()});go();
+}
+function tint(ax,i,c,d){
+  bleeds.set(ax*1e4+i,{ax,i,c,d,t:performance.now(),was:thread(ax,i)});
+  log.push([ax,i,c,d]);if(log.length>3000)log.shift();go();
+}
+function pluck(ax,i,c,force=1){
+  const n=ax?M:N,len=ax?N:M;if(i<0||i>=n)return;c=clamp(c,0,len-1);
+  const now=performance.now();
+  shake(ax,i,force);
+  const d=!ax&&i===gold?5:dye;
+  jot(0,2,ax,i/n,c/len,d);tint(ax,i,c,d);
+  if(before&&before.seed===seed)before.log.push([ax,i,c,d]);   // dye added by hand outlives a playback
+  const note=Math.floor((ax?1-i/n:i/n)*15.99),pan=clamp((ax?c/len:i/n)*1.4-.7,-1,1);
+  if(!ax&&i===gold&&voice==='people'&&crowd.hum){if(now-humAt>5000){humAt=now;play(0,.9,pan,0,'hum')}}
+  else if(!ax&&i===gold)[5,7,9,12].forEach((k,z)=>play(k,.4,pan,z*.07));
+  else if(note!==lastNote||now-lastAt>75){play(note,.35+.4*force,pan,0,voice==='people'?(ax?'body':'choir'):ax?'flute':'harp');lastNote=note;lastAt=now}
+  go();
+}
+
+// ---- the cloth read as a score: left to right, high threads are high notes,
+// and a thread sounds wherever its colour changes. Dye it and the tune changes.
+let timer=0;const STEPS=48;
+function read(){
+  timer=setTimeout(read,190);if(document.hidden)return;
+  const col=k=>clamp(Math.round((k+.5)/STEPS*N),1,N-2),i=col(step),was=col(step?step-1:STEPS-1),hits=[];
+  for(let n=0;n<16;n++){const j=clamp(Math.round((1-(n+.5)/16)*M),0,M-1),a=(j*N+i)*4,b=(j*N+was)*4;
+    if(Math.hypot(F[a]-F[b],F[a+1]-F[b+1],F[a+2]-F[b+2])>75)hits.push([n,j])}
+  const pan=step/STEPS*1.4-.7,most=Math.min(voice==='people'?2:3,hits.length);
+  for(let k=0;k<most;k++){const [n,j]=hits[Math.floor((k+.5)/most*hits.length)];play(n,.42,pan,k*.035);shake(1,j,.6)}
+  if(step%8===0)play([0,3,1,2,0,4][step/8],.5,0,0,'cello');
+  // people keep time under every instrument: stomp, snap, clap, snap, and a choir behind
+  if(step%2===0)play([0,11,8,11][step/2%4],[.7,.3,.55,.3][step/2%4],step%4?.25:-.1,0,'body');
+  if(step%8===0&&voice!=='people'){const n=[5,8,6,7,5,9][step/8];play(n,.34,-.3,0,'choir');play(n+2,.26,.3,.02,'choir')}
+  if(voice==='band'&&step%2===0)play([0,13,8,13][step/2%4],step%4?.22:.45,0,0,'drums');
+  shake(0,i,.9);if(Math.abs(i-gold)<=N/STEPS/2)play(12,.4,pan,.09);
+  step=(step+1)%STEPS;
+}
+function listen(on){clearTimeout(timer);timer=0;$('listen').textContent=on?'Stop':'Listen';if(on){wake();step=0;read()}}
+
+// ---- hands
+const cell=v=>Math.floor(v/s)+1;
+let held=null;
+cv.addEventListener('pointerdown',e=>{
+  wake();try{cv.setPointerCapture(e.pointerId)}catch{}
+  held={id:e.pointerId,x:e.offsetX,y:e.offsetY};reach(e);
+  const i=cell(e.offsetX),j=cell(e.offsetY);
+  dye=Math.abs(i-gold)<2?5:contrast(i,j);
+  pluck(0,i,j);pluck(1,j,i,.6);if(!touched){touched=true;$('hint').textContent=NAMES[kindOf(seed)]}
+});
+cv.addEventListener('pointermove',e=>{
+  reach(e);if(!held||held.id!==e.pointerId)return;
+  const {x,y}=held,X=e.offsetX,Y=e.offsetY,dx=X-x,dy=Y-y,force=clamp(Math.hypot(dx,dy)/40,.35,1);
+  const cross=(a,b,ax)=>{const A=cell(a),B=cell(b),d=Math.sign(B-A);
+    for(let i=A;i!==B;){i+=d;const k=(i-A)/(B-A);pluck(ax,i,cell(ax?x+dx*k:y+dy*k),force)}};
+  cross(x,X,0);cross(y,Y,1);held.x=X;held.y=Y;
+});
+const drop=e=>{if(held?.id===e.pointerId)held=null;if(e.pointerType!=='mouse'){hand.ta=0;go()}};
+cv.addEventListener('pointerup',e=>{wake();drop(e)});cv.addEventListener('pointercancel',drop);
+cv.addEventListener('pointerleave',()=>{hand.ta=0;go()});
+function reach(e){if(hand.a<.02){hand.x=e.offsetX;hand.y=e.offsetY}hand.tx=e.offsetX;hand.ty=e.offsetY;hand.ta=calm.matches?.3:.58;go()}
+
+const key={i:0,j:0};
+cv.addEventListener('keydown',e=>{
+  const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!d)return;
+  e.preventDefault();wake();
+  key.i=clamp((key.i||N>>1)+d[0],1,N-2);key.j=clamp((key.j||M>>1)+d[1],1,M-2);
+  hand.tx=(key.i-.5)*s;hand.ty=(key.j-.5)*s;if(hand.a<.02){hand.x=hand.tx;hand.y=hand.ty}hand.ta=calm.matches?.3:.5;
+  if(!e.repeat)dye=contrast(key.i,key.j);
+  d[0]?pluck(0,key.i,key.j,.8):pluck(1,key.j,key.i,.8);
+});
+cv.addEventListener('blur',()=>{hand.ta=0;go()});
+function hang(n,dyes,fresh){seed=n;log=dyes;weave();start=fresh?performance.now():-1e5;save();go()}
+$('again').onclick=()=>{let n;do n=1+Math.floor(Math.random()*1e6);while(kindOf(n)===kindOf(seed));
+  if(tape&&!rec)halt(false);jot(0,3,n);hang(n,[],true)};
+$('voice').onchange=e=>{voice=e.target.value;wake();save();const v=voice;(v==='people'?gather():Promise.resolve()).then(()=>{if(!timer&&v===voice)[0,4,7,10,12].forEach((n,k)=>play(n,.45,k*.2-.4,k*.13))})};
+$('listen').onclick=()=>listen(!timer);
+const label=()=>$('sound').textContent=muted?'Unmute':'Mute';
+$('sound').onclick=()=>{muted=!muted;wake();if(out)out.gain.value=muted?0:.55;label();save()};
+const save=()=>self.claude?.hot?.snapshot(()=>({seed,log,muted,voice}));
+
+// ---- tape. A take is a list of events, [ms, kind, ...]: 0 a note, 1 a thread shaken, 2 dye, 3 a new cloth.
+// It also remembers the cloth it began on, so playing it back repaints the picture.
+const LIMIT=180000,clock=ms=>{const v=Math.max(0,ms)/1000|0;return (v/60|0)+':'+String(v%60).padStart(2,'0')};
+let ticker=0;
+function show(){
+  const has=!!take;$('rec').textContent=rec?'Stop':'Record';$('rec').classList.toggle('on',!!rec);
+  $('back').hidden=!has||!!rec;$('layer').hidden=!has||!!rec||!!tape;$('more').hidden=!has||!!rec;$('back').textContent=tape?'Stop':'Play back';tick();
+}
+function tick(){
+  clearTimeout(ticker);const now=performance.now();
+  if(rec&&now-rec.t>=LIMIT)return stopRec();
+  $('tape').textContent=rec?(rec.over?'Adding a layer, ':'Recording, ')+clock(now-rec.t):tape?clock(Math.min(now-tape.t,take.ms))+' of '+clock(take.ms):take?'Your take: '+clock(take.ms):'';
+  if(rec||tape)ticker=setTimeout(tick,250);
+}
+function record(over){
+  if(tape)halt();wake();
+  rec={t:performance.now(),over,ev:[],seed,log:log.map(e=>[...e]),n:N,m:M};
+  if(over)roll(true);else show();
+}
+function stopRec(){
+  const q=rec,ms=Math.min(LIMIT,performance.now()-q.t);rec=null;if(q.over)halt(false);
+  if(!q.ev.length){show();$('tape').textContent=take?'Nothing was played, so your earlier take is kept.':'Nothing was played. Press Record, then drag across the threads.';return}
+  const lead=q.over?0:Math.max(0,Math.min(...q.ev.map(e=>e[0]))-150);
+  for(const e of q.ev)e[0]=Math.round(e[0]-lead);
+  const ev=(q.over?take.ev.concat(q.ev):q.ev).sort((a,b)=>a[0]-b[0]).slice(0,20000);
+  take=q.over?{...take,ev,ms:Math.max(take.ms,ms)}:{ev,ms:ms-lead,seed:q.seed,log:q.log,n:q.n,m:q.m};
+  try{localStorage.setItem('loom-take',JSON.stringify(take))}catch{}
+  show();
+}
+const place=(ax,u)=>clamp(Math.round(u*(ax?M:N)),0,(ax?M:N)-1);
+function rewind(){hang(take.seed,take.log.map(([ax,i,c,d])=>[ax,place(ax,i/(ax?take.m:take.n)),place(1-ax,c/(ax?take.n:take.m)),d]),false)}
+async function roll(over){
+  wake();if(over)rec.t=1e15;                           // hold the clock until the recordings are ready
+  const mine=tape={k:0,t:1e15};show();
+  if(take.ev.some(e=>/choir|body|hum/.test(e[2])))await gather();
+  if(tape!==mine)return;
+  before={seed,log:log.map(e=>[...e])};if(timer)listen(false);rewind();
+  tape.t=performance.now()+120;if(over)rec.t=tape.t;tick();reel();
+}
+function reel(){
+  if(!tape)return;const now=performance.now()-tape.t;let e;
+  while((e=take.ev[tape.k])&&e[0]<now+60){tape.k++;const [at,kind,a,b,c,d]=e;
+    if(kind===0){if(ac&&!muted)emit(ac,out,ac.currentTime+Math.max(0,at-now)/1000,a,b,c,d)}
+    else if(kind===1)tremble(a,place(a,b),c);
+    else if(kind===2)tint(a,place(a,b),place(1-a,c),d);
+    else hang(a,[],true)}
+  if(now>take.ms&&!rec){
+    if($('loop').checked){rewind();tape.k=0;tape.t=performance.now()}else return halt()}
+  tape.id=setTimeout(reel,20);
+}
+function halt(restore=true){
+  if(!tape)return;clearTimeout(tape.id);tape=null;const b=before;before=null;
+  if(b&&restore)hang(b.seed,b.log,false);show();
+}
+$('rec').onclick=()=>rec?stopRec():record(false);
+$('layer').onclick=()=>record(true);
+$('back').onclick=()=>tape?halt():roll(false);
+$('fold').onclick=()=>{const p=$('panel');p.hidden=!p.hidden;$('fold').setAttribute('aria-expanded',!p.hidden);$('fold').title=p.hidden?'Unfold the label':'Fold the label'};
+
+// the take rendered to a WAV file, faster than real time
+async function bounce(){
+  wake();await gather();const sr=44100,c=new OfflineAudioContext(2,Math.ceil((take.ms/1000+2.5)*sr),sr),o=rig(c);o.gain.value=.55;
+  for(const [at,kind,a,b,v,p] of take.ev)if(kind===0)emit(c,o,Math.max(0,at)/1000,a,b,v,p);
+  const x=await c.startRendering(),L=x.getChannelData(0),R=x.getChannelData(1),d=new DataView(new ArrayBuffer(44+L.length*4));
+  let peak=.01;for(let i=0;i<L.length;i++)peak=Math.max(peak,Math.abs(L[i]),Math.abs(R[i]));const g=29000/peak;
+  const word=(at,s)=>[...s].forEach((ch,i)=>d.setUint8(at+i,ch.charCodeAt(0)));
+  word(0,'RIFF');word(8,'WAVEfmt ');word(36,'data');
+  d.setUint32(4,36+L.length*4,true);d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,2,true);d.setUint32(24,sr,true);
+  d.setUint32(28,sr*4,true);d.setUint16(32,4,true);d.setUint16(34,16,true);d.setUint32(40,L.length*4,true);
+  for(let i=0;i<L.length;i++){d.setInt16(44+i*4,L[i]*g,true);d.setInt16(46+i*4,R[i]*g,true)}
+  return new Blob([d],{type:'audio/wav'});
+}
+$('keep').onclick=async()=>{
+  const b=$('keep');b.disabled=true;$('tape').textContent='Preparing the sound file.';let said='';
+  try{const data=await bounce(),filename='loom-take.wav';
+    if(self.claude?.use){const dl=await claude.use('downloads');if(!dl)throw 0;await dl.save({filename,data})}
+    else{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4)}
+    said='Saved as '+filename+'.'}
+  catch{said='The file was not saved. You can try again.'}
+  b.disabled=false;if(!rec&&!tape)$('tape').textContent=said;
+};
+
+// ---- drawing
+function setup(){
+  gl=cv.getContext('webgl2',{antialias:false,alpha:false});
+  if(!gl){$('hint').textContent='This piece needs WebGL 2, which this browser has turned off.';return false}
+  const prog=gl.createProgram(),sh=(t,src)=>{const x=gl.createShader(t);gl.shaderSource(x,src);gl.compileShader(x);
+    if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(x));gl.attachShader(prog,x)};
+  sh(gl.VERTEX_SHADER,'#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.;gl_Position=vec4(p,0,1);}');
+  sh(gl.FRAGMENT_SHADER,$('frag').textContent.trim());gl.linkProgram(prog);gl.useProgram(prog);
+  for(const n of ['size','dpr','s','T','rows','hand','grid','W','F','O'])U[n]=gl.getUniformLocation(prog,n);
+  ['W','F','O'].forEach((n,k)=>{tex[n]=gl.createTexture();gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(gl.TEXTURE_2D,tex[n]);
+    for(const p of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,gl.NEAREST);
+    for(const p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE);gl.uniform1i(U[n],k)});
+  return true;
+}
+function fit(){
+  if(!gl)return;const W0=cv.clientWidth,H0=cv.clientHeight;if(!W0||!H0||(W0===w&&H0===h&&cv.width===Math.round(w*ratio())))return;
+  w=W0;h=H0;cv.width=Math.round(w*ratio());cv.height=Math.round(h*ratio());
+  s=Math.max(4.5,Math.min(w,h)/136);N=Math.ceil(w/s)+2;M=Math.ceil(h/s)+2;key.i=key.j=0;weave();go();
+}
+const ratio=()=>Math.min(2,devicePixelRatio||1);
+const go=()=>{if(!raf&&gl){last=performance.now();raf=requestAnimationFrame(frame)}};
+function frame(now){
+  raf=0;const dt=Math.min(.033,(now-last)/1000)||.016;last=now;
+  const T=calm.matches?99:(now-start)/1000;let busy=T<5;
+  hand.va+=((hand.ta-hand.a)*170-hand.va*17)*dt;hand.a+=hand.va*dt;
+  const k=1-Math.exp(-dt*18);hand.x+=(hand.tx-hand.x)*k;hand.y+=(hand.ty-hand.y)*k;
+  if(calm.matches){hand.a=hand.ta;hand.va=0;hand.x=hand.tx;hand.y=hand.ty}
+  if(Math.abs(hand.va)+Math.abs(hand.ta-hand.a)>.002||(hand.a>.01&&Math.hypot(hand.tx-hand.x,hand.ty-hand.y)>.1))busy=true;else{hand.a=hand.ta;hand.va=0}
+  off.fill(0);
+  for(const [id,q] of shakes){const t=Math.max(0,now-q.t)/1000;if(t>1.8){shakes.delete(id);continue}
+    off[q.i*2+q.ax]=q.a*Math.exp(-t*2.8)*Math.cos(6.283*q.f*t);busy=true}
+  for(const [id,b] of bleeds){const t=calm.matches?1:clamp((now-b.t)/1600,0,1);stain(b.ax,b.i,b.c,Object.values(DYE)[b.d],t,b.was);
+    if(t>=1)bleeds.delete(id);else busy=true}
+  if(dirty){for(const [n,k,d] of [['W',0,W],['F',1,F]]){gl.activeTexture(gl.TEXTURE0+k);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,N,M,0,gl.RGBA,gl.UNSIGNED_BYTE,d)}dirty=false}
+  gl.activeTexture(gl.TEXTURE2);gl.texImage2D(gl.TEXTURE_2D,0,gl.RG32F,Math.max(N,M),1,0,gl.RG,gl.FLOAT,off);
+  gl.viewport(0,0,cv.width,cv.height);
+  gl.uniform2f(U.size,w,h);gl.uniform1f(U.dpr,cv.width/w);gl.uniform1f(U.s,s);gl.uniform1f(U.T,T);gl.uniform1f(U.rows,M);
+  gl.uniform3f(U.hand,hand.x,hand.y,hand.a);gl.uniform2i(U.grid,N,M);gl.drawArrays(gl.TRIANGLES,0,3);
+  if(busy&&!raf)raf=requestAnimationFrame(frame);
+}
+cv.addEventListener('webglcontextlost',e=>{e.preventDefault();cancelAnimationFrame(raf);raf=0});
+cv.addEventListener('webglcontextrestored',()=>{if(setup()){dirty=true;go()}});
+const boot=d=>{
+  try{const k=JSON.parse(localStorage.getItem('loom-take'));if(k?.ev?.length&&k.ms>0)take=k}catch{}
+  show();
+  if(d?.seed){seed=d.seed;log=d.log||[];muted=!!d.muted;if(d.voice)$('voice').value=voice=d.voice;label()}
+  if(!setup())return;start=d?.seed?-1e5:performance.now();
+  fit();const watch=new ResizeObserver(fit);watch.observe(cv);save();
+};
+const hot=self.claude?.hot;hot?.ready?hot.ready(boot):boot(hot?.data);
+}
+</script>
+</body>
+</html>
