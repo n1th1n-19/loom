@@ -34,6 +34,8 @@ Search engines read `robots.txt` only at the root of a domain. If the site lives
 - **Listen** lets the cloth play itself. It reads the picture from left to right, and a thread sounds wherever its colour changes, so new dye changes the tune.
 - **New cloth** weaves another of the 12 pictures, in one of five sets of dyes.
 
+The cross on the label folds the controls away to a menu icon. Click the icon to bring them back.
+
 ## Record it
 
 - **Record** captures up to three minutes of notes, dye and new cloths.

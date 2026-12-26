@@ -20,6 +20,7 @@ const canvas = find('cloth', HTMLCanvasElement);
 const hint = find('hint', HTMLElement);
 const voice = find('voice', HTMLSelectElement);
 const loop = find('loop', HTMLInputElement);
+const label = find('label', HTMLElement);
 const panel = find('panel', HTMLElement);
 const more = find('more', HTMLElement);
 const status = find('tape', HTMLElement);
@@ -186,11 +187,7 @@ function start(stage: Stage, session: Partial<Session>): void {
     keep.disabled = false;
     if (!tape.isRecording && !tape.isPlaying) tape.say(result);
   });
-  fold.addEventListener('click', () => {
-    panel.hidden = !panel.hidden;
-    fold.setAttribute('aria-expanded', String(!panel.hidden));
-    fold.title = panel.hidden ? 'Unfold the label' : 'Fold the label';
-  });
+  fold.addEventListener('click', () => setFolded(!panel.hidden));
 
   // ---- begin
   if (session.voice) voice.value = sound.voice = session.voice;
@@ -200,6 +197,29 @@ function start(stage: Stage, session: Partial<Session>): void {
   tape.changed();
   stage.hang(session.seed ?? FIRST_SEED, session.log ?? [], !session.seed);
   stage.open();
+}
+
+const FOLDED = 'loom-folded';
+
+/** Shrink the label to a menu icon, or open it again. The choice is remembered on this device. */
+function setFolded(folded: boolean): void {
+  panel.hidden = folded;
+  label.toggleAttribute('data-folded', folded);
+  fold.setAttribute('aria-expanded', String(!folded));
+  fold.title = folded ? 'Show the controls' : 'Hide the controls';
+  try {
+    localStorage.setItem(FOLDED, folded ? '1' : '');
+  } catch {
+    // Storage is blocked. The label still folds until the page closes.
+  }
+}
+
+function wasFolded(): boolean {
+  try {
+    return localStorage.getItem(FOLDED) === '1';
+  } catch {
+    return false;
+  }
 }
 
 async function saveFile(filename: string, make: () => Promise<Blob>): Promise<string> {
@@ -233,6 +253,7 @@ function boot(state: unknown): void {
   start(stage, (state ?? {}) as Partial<Session>);
 }
 
+if (wasFolded()) setFolded(true);
 const hot = window.claude?.hot;
 if (hot?.ready) hot.ready(boot);
 else boot(hot?.data);
