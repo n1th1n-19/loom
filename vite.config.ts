@@ -5,6 +5,9 @@ const TITLE = 'Loom: a woven cloth you can play';
 const DESCRIPTION =
   'Drag across the threads and they sing. Dye them, cut them, weave in your name or a photo, and play the same cloth with a friend.';
 
+/** Cloudflare Web Analytics counts visits without cookies. Only the real site has it, so copies of Loom are not counted. */
+const COUNTED = { site: 'https://loom.daystack.space/', token: '27d7433d39c44af692f389f56e0514bd' };
+
 /** Where the site is served: SITE_URL if set, otherwise the production domain that Vercel gives each build. */
 function siteAddress(mode: string): string | undefined {
   const env = loadEnv(mode, '.', ['SITE_URL', 'VERCEL_PROJECT_PRODUCTION_URL']);
@@ -43,6 +46,10 @@ function seo(address: string | undefined): Plugin {
         inLanguage: 'en',
         isAccessibleForFree: true,
       };
+      if (site === COUNTED.site) {
+        const attrs = { type: 'module', src: 'https://static.cloudflareinsights.com/beacon.min.js', 'data-cf-beacon': JSON.stringify({ token: COUNTED.token }) };
+        tags.push({ tag: 'script', attrs, injectTo: 'body' });
+      }
       return [
         ...tags,
         { tag: 'link', attrs: { rel: 'canonical', href: site }, injectTo: 'head' },

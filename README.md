@@ -63,6 +63,8 @@ Your latest take stays in this browser, and recording a new one replaces it. So 
 
 `worker/` is a small [Cloudflare Worker](https://developers.cloudflare.com/workers/) that keeps shared cloths, and connects two people who play together. Each pair has a room of its own, a Durable Object, which is deleted a day after both have left. The server has no accounts and logs nothing. Everything else in Loom works without it.
 
+The site at loom.daystack.space counts visits with [Cloudflare Web Analytics](https://developers.cloudflare.com/web-analytics/), which uses no cookies and is not told the codes in shared links. Your own copy of Loom does not include it.
+
 ```sh
 cd worker
 pnpm install
