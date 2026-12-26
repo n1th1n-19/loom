@@ -74,6 +74,9 @@
   say('a mended thread sounds again', ev.some((e) => e[0] > lastMend + 80 && e[1] === 0));
   say('a take remembers the holes it began with', saved().cuts.length > 10 && saved().cuts.every((c) => c[3] === 0));
 
+  // On a small cloth, so that this times the music and not how fast a computer without a graphics card can draw.
+  Object.assign(a.f.style, { width: '300px', height: '240px' });
+  await wait(500);
   const steps = {};
   // A busy computer can only stretch a step, so when fast looks slow, measure again and keep the best.
   for (const speed of ['slow', 'fast', 'fast', 'fast']) {
@@ -83,6 +86,8 @@
     const at = ev.filter((e) => e[1] === 1 && e[2] === 0).map((e) => e[0]);
     steps[speed] = Math.min(steps[speed] ?? Infinity, (at.at(-1) - at[0]) / (at.length - 1));
   }
+  Object.assign(a.f.style, { width: '900px', height: '640px' });
+  await wait(500);
   say('speed changes how fast it reads', steps.slow > 260 && steps.fast < 150, `${steps.slow | 0} ms and ${steps.fast | 0} ms a step`);
 
   // Leave a hole-then-mend take behind, and open the page again.

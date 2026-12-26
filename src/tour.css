@@ -1,0 +1,65 @@
+/* The tour's cards, cut from the same linen as the label. Not in a layer, so that they win over driver.js. */
+.driver-popover.loom-tour {
+  max-width: min(19rem, calc(100vw - 24px));
+  padding: 16px 18px 12px;
+  border-radius: 0;
+  background: var(--color-linen);
+  color: var(--color-indigo);
+  color-scheme: light;
+  font-family: var(--font-sans);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.6);
+}
+.loom-tour .driver-popover-title {
+  padding-right: 32px;
+  color: var(--color-madder);
+  font: 400 30px/1 var(--font-stitch);
+}
+.loom-tour .driver-popover-description {
+  font: 500 17px/1.35 var(--font-sans);
+}
+.loom-tour .driver-popover-progress-text {
+  color: inherit;
+  font-size: 15px;
+}
+.loom-tour .driver-popover-footer {
+  margin-top: 6px;
+}
+.loom-tour .driver-popover-navigation-btns {
+  gap: 4px;
+  margin-right: -8px;
+}
+.loom-tour .driver-popover-footer-btn,
+.loom-tour .driver-popover-footer-btn:hover,
+.loom-tour .driver-popover-footer-btn:focus-visible {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: 700 17px/44px var(--font-sans);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.loom-tour .driver-popover-close-btn {
+  width: 44px;
+  height: 44px;
+  color: var(--color-madder);
+  font-size: 26px;
+}
+.loom-tour .driver-popover-footer-btn:hover {
+  color: var(--color-madder);
+}
+.loom-tour .driver-popover-btn-disabled {
+  display: none !important;
+}
+.loom-tour button:focus-visible {
+  outline: 2px solid var(--color-madder);
+  outline-offset: -4px;
+}
+.loom-tour .driver-popover-arrow {
+  border-width: 7px;
+}
+.loom-tour .driver-popover-arrow-side-left { border-left-color: var(--color-linen); }
+.loom-tour .driver-popover-arrow-side-right { border-right-color: var(--color-linen); }
+.loom-tour .driver-popover-arrow-side-top { border-top-color: var(--color-linen); }
+.loom-tour .driver-popover-arrow-side-bottom { border-bottom-color: var(--color-linen); }

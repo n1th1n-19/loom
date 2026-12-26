@@ -41,6 +41,8 @@ Search engines read `robots.txt` only at the root of a domain. If the site lives
 - **Play together** gives you a link for one other person. You both play the same cloth, hear each other and see each other's hand. Between distant places, expect a slight delay.
 - **New cloth** weaves another of the 12 pictures, in one of five sets of dyes.
 
+On a first visit, a short tour shows you around once the cloth is woven. **Show me around** repeats it.
+
 The cross on the label folds the controls away to a menu icon. Click the icon to bring them back.
 
 ## Record it
@@ -72,7 +74,7 @@ To host your own, change the two addresses in `worker/wrangler.jsonc` and the on
 
 ## How it works
 
-TypeScript in strict mode, Tailwind CSS 4 and Vite. The only other code is [Mediabunny](https://github.com/Vanilagy/mediabunny), which writes the videos and loads only when you save one.
+TypeScript in strict mode, Tailwind CSS 4 and Vite. Two libraries load only when they are needed: [Mediabunny](https://github.com/Vanilagy/mediabunny) writes the videos, and [driver.js](https://github.com/kamranahmedse/driver.js) shows newcomers around.
 
 | File in `src/` | What it does |
 |---|---|
@@ -90,6 +92,7 @@ TypeScript in strict mode, Tailwind CSS 4 and Vite. The only other code is [Medi
 | `share.ts` | Talks to the sharing server |
 | `duet.ts`, `room.ts` | Play together: keeping two screens the same, and the messages between them |
 | `portrait.ts`, `film.ts` | Save large pictures and videos |
+| `tour.ts`, `tour.css` | Show a newcomer around, once |
 | `wind.ts` | Plays the cloth when nobody else does |
 | `instruments.ts` | Picks the recording for each note, and shifts it to the right pitch |
 | `recordings.ts` | Fetches each instrument when it is first needed |
@@ -101,7 +104,7 @@ To add a picture, write its function in `pictures.ts` and add it to the end of `
 
 ## Test it
 
-`pnpm build && pnpm test` checks the built site in a real browser: recording and playback, old recordings, cutting and mending, the wind, the wardrobe, saved pictures and videos, sharing, playing together, their server, and the pitch and loudness of every instrument. It takes about a minute. Run `pnpm install` in `worker/` first. It needs [agent-browser](https://www.npmjs.com/package/agent-browser).
+`pnpm build && pnpm test` checks the built site in a real browser: recording and playback, old recordings, cutting and mending, the wind, the wardrobe, saved pictures and videos, sharing, playing together, their server, the tour, and the pitch and loudness of every instrument. It takes about a minute. Run `pnpm install` in `worker/` first. It needs [agent-browser](https://www.npmjs.com/package/agent-browser).
 
 ## Credits
 

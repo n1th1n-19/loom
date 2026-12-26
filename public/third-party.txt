@@ -14,5 +14,8 @@ Mediabunny 1.66.8, by Vanilagy and contributors
   Source:  https://github.com/FFmpeg/FFmpeg/tree/60a2818f76dcd1fee3155b1791304af104a0fc1b
   To rebuild it with your own FFmpeg, follow that package's README.
 
+The tour for newcomers is made with driver.js 1.14.0, by Kamran Ahmed. It is loaded only when the tour is.
+  Licence: MIT, https://github.com/kamranahmedse/driver.js/blob/master/license
+
 The recordings have their own licences:
 https://github.com/n1th1n-19/loom/blob/main/src/recordings/LICENSE.md

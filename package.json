@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "@mediabunny/aac-encoder": "^1.66.8",
+    "driver.js": "^1.14.0",
     "mediabunny": "^1.66.8"
   }
 }

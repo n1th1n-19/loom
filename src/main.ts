@@ -15,6 +15,7 @@ import { addressOf, fetchShared, share, ShareError, type Trouble } from './share
 import { Sound } from './sound';
 import { Stage } from './stage';
 import { Tape } from './tape';
+import type { Tour } from './tour';
 import { put, type Kept } from './wardrobe';
 import { Wind } from './wind';
 
@@ -56,7 +57,7 @@ const status = find('tape', HTMLElement);
 const [again, listen, mute, rec, back, layer, keep, fold] = ['again', 'listen', 'sound', 'rec', 'back', 'layer', 'keep', 'fold'].map(button);
 const [today, picture, hang, movie, wardrobe] = ['today', 'picture', 'hang', 'film', 'open-wardrobe'].map(button);
 const [sharing, agree, decline, copy] = ['share', 'agree', 'decline', 'copy'].map(button);
-const [meet, copyInvite] = ['duet', 'copy-invite'].map(button);
+const [meet, copyInvite, around] = ['duet', 'copy-invite', 'around'].map(button);
 
 function start(stage: Stage, session: Partial<Session>): void {
   const { cloth, hand } = stage;
@@ -161,6 +162,13 @@ function start(stage: Stage, session: Partial<Session>): void {
 
   // ---- pointer
   let held: { id: number; x: number; y: number } | undefined;
+  let tour: Tour | undefined;
+  /** Threads crossed since the last time this was looked at. */
+  let crossed = 0;
+  const strum = () => {
+    if (crossed > 5) tour?.did('played');
+    crossed = 0;
+  };
   const reach = (e: PointerEvent) => {
     hand.reach(e.offsetX, e.offsetY, stage.calm ? 0.3 : 0.58);
     duet.reach(e.offsetX, e.offsetY, 0.58);
@@ -172,7 +180,10 @@ function start(stage: Stage, session: Partial<Session>): void {
     stage.wake();
   };
   const drop = (e: PointerEvent) => {
-    if (held?.id === e.pointerId) held = undefined;
+    if (held?.id === e.pointerId) {
+      held = undefined;
+      strum();
+    }
     if (e.pointerType !== 'mouse') letGo();
   };
   canvas.addEventListener('pointerdown', (e) => {
@@ -205,6 +216,7 @@ function start(stage: Stage, session: Partial<Session>): void {
       const way = Math.sign(last - first);
       for (let i = first; i !== last; ) {
         i += way;
+        crossed++;
         const k = (i - first) / (last - first);
         player.touch(axis, i, cloth.threadAt(axis ? x + dx * k : y + dy * k), force);
       }
@@ -242,6 +254,7 @@ function start(stage: Stage, session: Partial<Session>): void {
     if (!e.repeat) player.dip(col, row);
     if (move[0]) player.touch(0, col, row, 0.8);
     else player.touch(1, row, col, 0.8);
+    if (++crossed > 5) strum();
   });
   canvas.addEventListener('blur', letGo);
 
@@ -266,11 +279,13 @@ function start(stage: Stage, session: Partial<Session>): void {
     const design = await weaveWord(typed.value, cloth.width / cloth.height);
     if (!design) return typed.focus();
     typed.blur();
+    tour?.end();
     change(design);
     setFolded(true, false); // or it would cover the word
   });
   const weaveFile = async (file?: Blob | null) => {
     if (!file) return;
+    tour?.end();
     try {
       const design = await weavePhoto(file);
       if (duet.isOn && !(await permit({ worn: { design, stains: [], cuts: [] } }))) return showName();
@@ -326,7 +341,10 @@ function start(stage: Stage, session: Partial<Session>): void {
     if (!(await sound.gather())) return;
     if (!player.listening && sound.voice === chosen) player.demonstrate();
   });
-  listen.addEventListener('click', () => void player.listen(!player.listening));
+  listen.addEventListener('click', () => {
+    void player.listen(!player.listening);
+    if (player.listening) tour?.did('listened');
+  });
   mute.addEventListener('click', () => {
     sound.muted = !sound.muted;
     sound.wake();
@@ -403,7 +421,10 @@ function start(stage: Stage, session: Partial<Session>): void {
     }
     hang.disabled = false;
   });
-  wardrobe.addEventListener('click', () => void shelf.show());
+  wardrobe.addEventListener('click', () => {
+    tour?.end();
+    void shelf.show();
+  });
 
   // ---- sharing
   const TROUBLE: Record<Trouble, string> = {
@@ -499,6 +520,7 @@ function start(stage: Stage, session: Partial<Session>): void {
   tape.onJot = (what, later) => duet.tell(what, later);
   stage.onResize = () => duet.look();
   meet.addEventListener('click', async () => {
+    tour?.end();
     copied = '';
     if (duet.isOn) return duet.leave();
     if (tape.isPlaying) tape.stop();
@@ -520,6 +542,34 @@ function start(stage: Stage, session: Partial<Session>): void {
 
   fold.addEventListener('click', () => setFolded(!panel.hidden));
 
+  // ---- the first visit
+  const showAround = async (step = 0) => {
+    if (tour) return;
+    around.disabled = true;
+    try {
+      const { Tour } = await import('./tour');
+      tour = new Tour({
+        fold: (folded) => setFolded(folded, false),
+        open: (id) => showDrawer(tabs.find((tab) => tab.getAttribute('aria-controls') === id)),
+        onEnd: () => {
+          tour = undefined;
+          remember(NEW, false);
+          if (recall(FOLDED)) setFolded(true, false);
+        },
+      });
+      tour.begin(step);
+    } catch {
+      // Without the tour, the page still explains itself.
+    }
+    around.disabled = false;
+  };
+  around.addEventListener('click', () => void showAround());
+  /** Wait until the cloth is woven and the hand is off it. Someone who already plays can skip the first step. */
+  const greet = () => {
+    if (held || document.hidden) setTimeout(greet, 700);
+    else void showAround(touched ? 1 : 0);
+  };
+
   // ---- begin
   if (session.voice) voice.value = sound.voice = session.voice;
   if (session.mood) mood.value = sound.mood = session.mood;
@@ -538,6 +588,10 @@ function start(stage: Stage, session: Partial<Session>): void {
   if (sent) void openLink(sent);
   else if (room) duet.join(room);
 
+  // Those who came for a cloth or a person are left to it, and shown around on another visit.
+  if (!recall(MOVED) && !tape.current) remember(NEW, true);
+  if (recall(NEW) && !sent && !room) setTimeout(greet, stage.calm ? 800 : 5200);
+
   // The one take that earlier versions kept moves into the wardrobe, once.
   const old = tape.current;
   if (old && !recall(MOVED)) {
@@ -552,6 +606,8 @@ function start(stage: Stage, session: Partial<Session>): void {
 const FOLDED = 'loom-folded';
 const STILL = 'loom-still';
 const MOVED = 'loom-moved';
+/** Set on a first visit, until the tour has been seen or closed. */
+const NEW = 'loom-new';
 
 const fileName = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'cloth';
 

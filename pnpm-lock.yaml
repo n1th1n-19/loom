@@ -11,6 +11,9 @@ importers:
       '@mediabunny/aac-encoder':
         specifier: ^1.66.8
         version: 1.66.8(mediabunny@1.66.8)
+      driver.js:
+        specifier: ^1.14.0
+        version: 1.14.0
       mediabunny:
         specifier: ^1.66.8
         version: 1.66.8
@@ -386,6 +389,9 @@ packages:
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
+
+  driver.js@1.14.0:
+    resolution: {integrity: sha512-BnCFuNU8QO2rrYiDra43Ortx6D6chqMvEMF1q3fWQfsC3xNyCX4T1P1vZDTXTxGdtcXh2v5r11hxSpNLF3DJVw==}
 
   enhanced-resolve@5.27.3:
     resolution: {integrity: sha512-2NjfiEb9rnQdwYRribMsOKy+XV7pCs4tMw3Irqmdfw6re4dHxGdTkrbdXH54kdkOy2SOPN191ORPDpWN4K9zQQ==}
@@ -799,6 +805,8 @@ snapshots:
     optional: true
 
   detect-libc@2.1.2: {}
+
+  driver.js@1.14.0: {}
 
   enhanced-resolve@5.27.3:
     dependencies:
