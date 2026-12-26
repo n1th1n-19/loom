@@ -71,3 +71,11 @@ To add a picture, write its function in `pictures.ts` and add it to `PICTURES`.
 - **Claps, snaps, stomps, chest and cheek sounds:** [body_percussion](https://github.com/sfzinstruments/body_percussion), CC0.
 - **Humming:** [Woman humming a nondescript tune](https://commons.wikimedia.org/wiki/File:Woman_humming_a_nondescript_tune.wav) by PSsoundproject, CC0.
 - **Fonts:** Jacquard 24 and Alegreya Sans, from Google Fonts.
+
+## Contributing
+
+New pictures, instruments and fixes are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Licence
+
+The code is open source under the [MIT licence](LICENSE). The recordings keep their own licences, listed in [src/recordings/LICENSE.md](src/recordings/LICENSE.md). If you reuse the singing, you must credit VocalSet.

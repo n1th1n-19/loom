@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "description": "A woven cloth you can play, record and play back",
+  "license": "MIT",
+  "homepage": "https://loom.daystack.space",
+  "repository": { "type": "git", "url": "git+https://github.com/n1th1n-19/loom.git" },
   "type": "module",
   "scripts": {
     "dev": "vite",
