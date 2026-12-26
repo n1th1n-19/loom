@@ -1,6 +1,7 @@
 import { Cloth } from './cloth';
 import { weavePhoto, weaveWord } from './custom';
-import { another, FIRST, nameOf, ofTheDay, type Design } from './design';
+import { another, FIRST, nameOf, ofTheDay, same, type Design } from './design';
+import { Duet, type Status } from './duet';
 import { DYE_NAMES, type DyeIndex } from './dyes';
 import type { Mood, Speed, Voice } from './instruments';
 import { clamp } from './math';
@@ -47,11 +48,15 @@ const photo = find('photo', HTMLInputElement);
 const consent = find('consent', HTMLElement);
 const linked = find('linked', HTMLElement);
 const link = find('link', HTMLInputElement);
+const invited = find('invited', HTMLElement);
+const invite = find('invite', HTMLInputElement);
+const company = find('company', HTMLElement);
 const shape = find('shape', HTMLSelectElement);
 const status = find('tape', HTMLElement);
 const [again, listen, mute, rec, back, layer, keep, fold] = ['again', 'listen', 'sound', 'rec', 'back', 'layer', 'keep', 'fold'].map(button);
 const [today, picture, hang, movie, wardrobe] = ['today', 'picture', 'hang', 'film', 'open-wardrobe'].map(button);
 const [sharing, agree, decline, copy] = ['share', 'agree', 'decline', 'copy'].map(button);
+const [meet, copyInvite] = ['duet', 'copy-invite'].map(button);
 
 function start(stage: Stage, session: Partial<Session>): void {
   const { cloth, hand } = stage;
@@ -59,6 +64,7 @@ function start(stage: Stage, session: Partial<Session>): void {
   const tape = new Tape(stage, sound);
   const player = new Player(stage, sound, tape);
   const wind = new Wind(stage, sound);
+  const duet = new Duet(stage, sound, tape);
   let touched = false;
 
   const save = () => {
@@ -88,16 +94,41 @@ function start(stage: Stage, session: Partial<Session>): void {
     mute.textContent = sound.muted ? 'Unmute' : 'Mute';
   };
 
+  /** Settles the question that is open, if there is one. */
+  let decide: (yes: boolean) => void = () => {};
+  /** Before a photo's weave leaves this device, ask. Anything else may go at once. */
+  const permit = async (what: Pick<Shared, 'worn' | 'take'>): Promise<boolean> => {
+    if (!holdsPhoto(what)) return true;
+    decide(false);
+    const from = document.activeElement;
+    if (panel.hidden) setFolded(false, false);
+    consent.hidden = false;
+    agree.focus();
+    const yes = await new Promise<boolean>((resolve) => (decide = resolve));
+    decide = () => {};
+    consent.hidden = true;
+    if (from instanceof HTMLElement) from.focus();
+    return yes;
+  };
+  agree.addEventListener('click', () => decide(true));
+  decline.addEventListener('click', () => decide(false));
+
   const unlink = () => {
-    linked.hidden = consent.hidden = true;
+    linked.hidden = true;
+    decide(false);
     // The address in the bar should not promise a cloth that is no longer up.
-    if (location.search) history.replaceState(null, '', location.pathname);
+    if (location.search.startsWith('?c=')) history.replaceState(null, '', location.pathname);
   };
 
+  let shown: Design | undefined;
   stage.onWeave = () => {
-    showName();
-    showDyes();
-    player.restart();
+    // The same cloth may be woven again, for a new size of screen or to match the other person's.
+    if (!shown || !same(shown, cloth.design)) {
+      showName();
+      showDyes();
+      player.restart();
+    }
+    shown = cloth.design;
     save();
   };
   sound.onWaiting = (waiting) => {
@@ -121,6 +152,7 @@ function start(stage: Stage, session: Partial<Session>): void {
     back.hidden = more.hidden = filming.hidden = !tape.current || isRecording;
     layer.hidden = back.hidden || isPlaying;
     if (status.textContent !== message) status.textContent = message;
+    duet.away = isPlaying;
   };
 
   // ---- wind
@@ -131,10 +163,12 @@ function start(stage: Stage, session: Partial<Session>): void {
   let held: { id: number; x: number; y: number } | undefined;
   const reach = (e: PointerEvent) => {
     hand.reach(e.offsetX, e.offsetY, stage.calm ? 0.3 : 0.58);
+    duet.reach(e.offsetX, e.offsetY, 0.58);
     stage.wake();
   };
   const letGo = () => {
     hand.leave();
+    duet.reach(0, 0, 0);
     stage.wake();
   };
   const drop = (e: PointerEvent) => {
@@ -202,7 +236,9 @@ function start(stage: Stage, session: Partial<Session>): void {
     const col = clamp(Math.round(cursor.x * cloth.cols) + move[0], 1, cloth.cols - 2);
     const row = clamp(Math.round(cursor.y * cloth.rows) + move[1], 1, cloth.rows - 2);
     [cursor.x, cursor.y] = [col / cloth.cols, row / cloth.rows];
-    hand.reach((col - 0.5) * cloth.pitch, (row - 0.5) * cloth.pitch, stage.calm ? 0.3 : 0.5);
+    const [x, y] = [(col - 0.5) * cloth.pitch, (row - 0.5) * cloth.pitch];
+    hand.reach(x, y, stage.calm ? 0.3 : 0.5);
+    duet.reach(x, y, 0.5);
     if (!e.repeat) player.dip(col, row);
     if (move[0]) player.touch(0, col, row, 0.8);
     else player.touch(1, row, col, 0.8);
@@ -215,6 +251,7 @@ function start(stage: Stage, session: Partial<Session>): void {
     if (tape.isPlaying && !tape.isRecording) tape.stop(false);
     tape.jot([Kind.cloth, design]);
     stage.hang({ design, stains: [], cuts: [] }, true);
+    duet.wear();
     hold('hand');
   };
   again.addEventListener('click', () => change(another(cloth.design)));
@@ -235,7 +272,9 @@ function start(stage: Stage, session: Partial<Session>): void {
   const weaveFile = async (file?: Blob | null) => {
     if (!file) return;
     try {
-      change(await weavePhoto(file));
+      const design = await weavePhoto(file);
+      if (duet.isOn && !(await permit({ worn: { design, stains: [], cuts: [] } }))) return showName();
+      change(design);
       hint.textContent = 'Your picture, woven here. The photo itself has not left this device.';
       setFolded(true, false);
     } catch {
@@ -343,13 +382,15 @@ function start(stage: Stage, session: Partial<Session>): void {
     if (link) kept.link = link;
     await put(kept);
   };
-  const shelf = new Shelf(find('wardrobe', HTMLDialogElement), ({ worn, n, m, mood: was, take }) => {
+  const shelf = new Shelf(find('wardrobe', HTMLDialogElement), async ({ worn, n, m, mood: was, take }) => {
+    if (duet.isOn && !(await permit({ worn }))) return;
     if (tape.isRecording) tape.finish();
     if (player.listening) void player.listen(false);
     unlink();
     tape.load(take);
     mood.value = sound.mood = was;
     stage.hang(cloth.fit(worn, n, m), false);
+    duet.wear();
     hold('hand');
   });
   hang.addEventListener('click', async () => {
@@ -374,24 +415,22 @@ function start(stage: Stage, session: Partial<Session>): void {
   const explain = (error: unknown) => TROUBLE[error instanceof ShareError ? error.trouble : 'offline'];
   const current = (): Shared => ({ worn: cloth.worn, n: cloth.cols, m: cloth.rows, mood: sound.mood, speed: player.speed, voice: sound.voice, take: tape.current });
 
-  const copyLink = () =>
-    navigator.clipboard.writeText(link.value).then(
-      () => tape.say('Link copied.'),
+  const copyFrom = (field: HTMLInputElement) =>
+    navigator.clipboard.writeText(field.value).then(
+      () => 'Link copied.',
       () => {
-        link.select();
-        tape.say('Copy the link above.');
+        field.select();
+        return 'Copy the link above.';
       },
     );
-  const send = async () => {
-    consent.hidden = true;
+  const send = async (what: Shared) => {
     sharing.disabled = true;
-    const what = current();
     try {
       tape.say('Sharing.');
       const made = await share(what);
       link.value = addressOf(made.id);
       linked.hidden = false;
-      await copyLink();
+      tape.say(await copyFrom(link));
       // Keep it, because the key to take the link down lives in the wardrobe.
       const shown = new Cloth();
       shown.resize(cloth.width, cloth.height);
@@ -407,18 +446,12 @@ function start(stage: Stage, session: Partial<Session>): void {
     }
     sharing.disabled = false;
   };
-  sharing.addEventListener('click', () => {
+  sharing.addEventListener('click', async () => {
     linked.hidden = true;
-    if (!holdsPhoto(current())) return void send();
-    consent.hidden = false;
-    agree.focus();
+    const what = current();
+    if (await permit(what)) await send(what);
   });
-  agree.addEventListener('click', () => void send());
-  decline.addEventListener('click', () => {
-    consent.hidden = true;
-    sharing.focus();
-  });
-  copy.addEventListener('click', () => void copyLink());
+  copy.addEventListener('click', async () => tape.say(await copyFrom(link)));
 
   const openLink = async (id: string) => {
     hint.textContent = 'Fetching the cloth you were sent.';
@@ -436,6 +469,55 @@ function start(stage: Stage, session: Partial<Session>): void {
       hint.textContent = explain(error);
     }
   };
+
+  // ---- playing together
+  const COMPANY: Record<Status, string> = {
+    off: '',
+    joining: 'Opening the room.',
+    waiting: 'Send this link to one person, and you both play this cloth.',
+    together: 'Two of you are playing.',
+    lost: 'The connection dropped. Trying again.',
+    full: 'Two people are already playing in that room.',
+    missing: 'That room is gone. A room closes a day after everyone has left.',
+  };
+  let were: Status = 'off';
+  let copied = '';
+  duet.onChange = () => {
+    const { status: now, code, isOn } = duet;
+    meet.textContent = isOn ? 'Leave' : 'Play together';
+    invited.hidden = !code;
+    if (code) invite.value = `${location.origin}${location.pathname}?r=${code}`;
+    company.textContent = were === 'together' && now === 'waiting' ? 'They left. The link still works.' : now === 'waiting' ? `${copied} ${COMPANY[now]}`.trim() : COMPANY[now];
+    if (now === 'together' && were !== 'lost') hint.textContent = 'You are playing together. Touch the cloth to hear each other.';
+    if (now === 'full' || now === 'missing') hint.textContent = COMPANY[now];
+    // Loading the page again comes back to the room.
+    if (code) history.replaceState(null, '', invite.value);
+    else if (location.search.startsWith('?r=')) history.replaceState(null, '', location.pathname);
+    were = now;
+  };
+  duet.onTouch = () => wind.settle();
+  tape.onJot = (what, later) => duet.tell(what, later);
+  stage.onResize = () => duet.look();
+  meet.addEventListener('click', async () => {
+    copied = '';
+    if (duet.isOn) return duet.leave();
+    if (tape.isPlaying) tape.stop();
+    if (!(await permit({ worn: cloth.worn }))) return;
+    sound.wake();
+    linked.hidden = true;
+    try {
+      await duet.open();
+      copied = await copyFrom(invite);
+      duet.onChange();
+    } catch (error) {
+      company.textContent = explain(error);
+    }
+  });
+  copyInvite.addEventListener('click', async () => {
+    copied = '';
+    company.textContent = await copyFrom(invite);
+  });
+
   fold.addEventListener('click', () => setFolded(!panel.hidden));
 
   // ---- begin
@@ -451,8 +533,10 @@ function start(stage: Stage, session: Partial<Session>): void {
   stage.open();
   void sound.gather();
 
-  const sent = new URLSearchParams(location.search).get('c');
+  const asked = new URLSearchParams(location.search);
+  const [sent, room] = [asked.get('c'), asked.get('r')];
   if (sent) void openLink(sent);
+  else if (room) duet.join(room);
 
   // The one take that earlier versions kept moves into the wardrobe, once.
   const old = tape.current;

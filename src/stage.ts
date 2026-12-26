@@ -47,9 +47,13 @@ class Hand {
 export class Stage {
   readonly cloth = new Cloth();
   readonly hand = new Hand();
+  /** The hand of someone playing along from elsewhere. */
+  readonly other = new Hand();
   readonly canvas: HTMLCanvasElement;
   /** Called whenever a cloth has been woven or rewoven. */
   onWeave: () => void = () => {};
+  /** Called after onWeave when the cloth was rewoven for a new size of screen. */
+  onResize: () => void = () => {};
 
   private readonly quiet = matchMedia('(prefers-reduced-motion: reduce)');
   private renderer: Renderer;
@@ -109,6 +113,7 @@ export class Stage {
     cloth.resize(width, height);
     cloth.weave();
     this.onWeave();
+    this.onResize();
     this.wake();
   }
 
@@ -117,8 +122,8 @@ export class Stage {
     const dt = Math.min(0.033, (now - this.last) / 1000) || 0.016;
     this.last = now;
     const age = this.calm ? 99 : (now - this.begun) / 1000;
-    const moving = [age < WEAVING_SECONDS, this.hand.advance(dt, this.calm), this.cloth.advance(now, this.calm)];
-    this.renderer.draw(this.cloth, this.hand, age);
+    const moving = [age < WEAVING_SECONDS, this.hand.advance(dt, this.calm), this.other.advance(dt, this.calm), this.cloth.advance(now, this.calm)];
+    this.renderer.draw(this.cloth, this.hand, age, this.other);
     if (moving.includes(true) && !this.frame) this.frame = requestAnimationFrame(this.draw);
   };
 }

@@ -36,8 +36,9 @@ Search engines read `robots.txt` only at the root of a domain. If the site lives
 - **Dip it in** a dye of your choice, or let each touch be a surprise.
 - **Wind** crosses the cloth and plays it softly when nobody has touched it for 20 seconds. It keeps still if your device asks for less motion.
 - **Listen** lets the cloth play itself. It reads the picture from left to right, and a thread sounds wherever its colour changes, so new dye changes the tune. It can read slowly or fast.
-- **Weave it** turns a name or a few words into the cloth. **Weave a photo** does the same with a picture, or drop one on the page. The photo is read in your browser and never sent anywhere.
+- **Weave it** turns a name or a few words into the cloth. **Weave a photo** does the same with a picture, or drop one on the page. The photo is read in your browser and never leaves it.
 - **Today's cloth** is the same for everyone, and changes at midnight UTC.
+- **Play together** gives you a link for one other person. You both play the same cloth, hear each other and see each other's hand. Between distant places, expect a slight delay.
 - **New cloth** weaves another of the 12 pictures, in one of five sets of dyes.
 
 The cross on the label folds the controls away to a menu icon. Click the icon to bring them back.
@@ -58,7 +59,7 @@ Your latest take stays in this browser, and recording a new one replaces it. So 
 
 ## The sharing server
 
-`worker/` is a small [Cloudflare Worker](https://developers.cloudflare.com/workers/) that keeps shared cloths. It has no accounts and logs nothing. Everything else in Loom works without it.
+`worker/` is a small [Cloudflare Worker](https://developers.cloudflare.com/workers/) that keeps shared cloths, and connects two people who play together. Each pair has a room of its own, a Durable Object, which is deleted a day after both have left. The server has no accounts and logs nothing. Everything else in Loom works without it.
 
 ```sh
 cd worker
@@ -87,6 +88,7 @@ TypeScript in strict mode, Tailwind CSS 4 and Vite. The only other code is [Medi
 | `wardrobe.ts`, `shelf.ts` | Keep cloths in the browser, and show them |
 | `model.ts`, `pack.ts` | The data of a cloth and a take, and the checked format they are shared in |
 | `share.ts` | Talks to the sharing server |
+| `duet.ts`, `room.ts` | Play together: keeping two screens the same, and the messages between them |
 | `portrait.ts`, `film.ts` | Save large pictures and videos |
 | `wind.ts` | Plays the cloth when nobody else does |
 | `instruments.ts` | Picks the recording for each note, and shifts it to the right pitch |
@@ -99,7 +101,7 @@ To add a picture, write its function in `pictures.ts` and add it to the end of `
 
 ## Test it
 
-`pnpm build && pnpm test` checks the built site in a real browser: recording and playback, old recordings, cutting and mending, the wind, the wardrobe, saved pictures and videos, sharing and its server, and the pitch and loudness of every instrument. It takes about a minute. Run `pnpm install` in `worker/` first. It needs [agent-browser](https://www.npmjs.com/package/agent-browser).
+`pnpm build && pnpm test` checks the built site in a real browser: recording and playback, old recordings, cutting and mending, the wind, the wardrobe, saved pictures and videos, sharing, playing together, their server, and the pitch and loudness of every instrument. It takes about a minute. Run `pnpm install` in `worker/` first. It needs [agent-browser](https://www.npmjs.com/package/agent-browser).
 
 ## Credits
 

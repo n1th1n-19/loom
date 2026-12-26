@@ -30,6 +30,7 @@ export type TapeEvent = [at: number, ...Happening];
 export const LONGEST_TAKE_MS = 180_000;
 export const MAX_EVENTS = 20_000;
 export const MAX_STAINS = 3000;
+export const MAX_CUTS = 2000;
 
 /** A performance, and the cloth it began on, so that playing it back repaints the picture. */
 export interface Take extends Worn {

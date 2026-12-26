@@ -1,11 +1,17 @@
 import { LARGEST, pack, unpack } from '../../src/pack';
+import { parse, readHung } from '../../src/room';
+import type { Room } from './room';
+
+export { Room } from './room';
 
 interface Env {
   /** The one site that may use this. A plain http://localhost allows any port, for development. */
   SITE: string;
   CLOTHS: KVNamespace<string>;
+  ROOMS: DurableObjectNamespace<Room>;
   SHARING: RateLimit;
   OPENING: RateLimit;
+  MEETING: RateLimit;
 }
 
 /** Kept beside each cloth: a hash of the key that can delete it. */
@@ -58,14 +64,30 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, { headers: { ...headers, 'access-control-allow-methods': 'GET, POST, DELETE', 'access-control-allow-headers': 'authorization, content-type', 'access-control-max-age': '86400' } });
     }
-    const id = /^\/c(?:\/([A-Za-z0-9]{10}))?$/.exec(new URL(request.url).pathname);
-    if (!id) return answer(404, { error: 'missing' });
+    // Cloths are under /c, and rooms for two under /r.
+    const [, place, id] = /^\/([cr])(?:\/([A-Za-z0-9]{10}))?$/.exec(new URL(request.url).pathname) ?? [];
+    if (!place) return answer(404, { error: 'missing' });
 
     const visitor = request.headers.get('cf-connecting-ip') ?? 'unknown';
-    const limit = request.method === 'GET' ? env.OPENING : env.SHARING;
+    const limit = request.method === 'GET' ? env.OPENING : place === 'r' ? env.MEETING : env.SHARING;
     if (!(await limit.limit({ key: visitor })).success) return answer(429, { error: 'busy' });
 
-    if (request.method === 'POST' && !id[1]) {
+    if (place === 'r') {
+      if (request.method === 'GET' && id) {
+        if (request.headers.get('upgrade') !== 'websocket') return answer(426, { error: 'websocket' });
+        return env.ROOMS.getByName(id).fetch(request);
+      }
+      if (request.method !== 'POST' || id) return answer(405, { error: 'method' });
+      const text = await read(request, LARGEST);
+      if (text === undefined) return answer(413, { error: 'large' });
+      const hung = readHung(parse(text));
+      if (!hung) return answer(400, { error: 'unreadable' });
+      const name = code(10);
+      await env.ROOMS.getByName(name).begin(hung);
+      return answer(201, { code: name });
+    }
+
+    if (request.method === 'POST' && !id) {
       const text = await read(request, LARGEST);
       if (text === undefined) return answer(413, { error: 'large' });
       const shared = unpack(text);
@@ -77,17 +99,17 @@ export default {
       return answer(201, { id: name, key });
     }
 
-    if (request.method === 'GET' && id[1]) {
-      const text = await env.CLOTHS.get(id[1]);
+    if (request.method === 'GET' && id) {
+      const text = await env.CLOTHS.get(id);
       return text === null ? answer(404, { error: 'missing' }) : new Response(text, { headers: { ...headers, 'content-type': 'application/json' } });
     }
 
-    if (request.method === 'DELETE' && id[1]) {
-      const { metadata } = await env.CLOTHS.getWithMetadata<Owner>(id[1]);
+    if (request.method === 'DELETE' && id) {
+      const { metadata } = await env.CLOTHS.getWithMetadata<Owner>(id);
       if (!metadata) return answer(404, { error: 'missing' });
       const key = request.headers.get('authorization')?.replace(/^Bearer /, '') ?? '';
       if ((await hash(key)) !== metadata.key) return answer(403, { error: 'key' });
-      await env.CLOTHS.delete(id[1]);
+      await env.CLOTHS.delete(id);
       return answer(200, {});
     }
     return answer(405, { error: 'method' });

@@ -8,10 +8,12 @@ void main() {
   gl_Position = vec4(p, 0, 1);
 }`;
 
-const UNIFORMS = ['size', 'dpr', 's', 'T', 'rows', 'hand', 'grid', 'gilt', 'W', 'F', 'O'] as const;
+const UNIFORMS = ['size', 'dpr', 's', 'T', 'rows', 'hand', 'other', 'grid', 'gilt', 'W', 'F', 'O'] as const;
 type Uniforms = Record<(typeof UNIFORMS)[number], WebGLUniformLocation | null>;
 
 export interface HandView { x: number; y: number; amount: number }
+
+const NOBODY: HandView = { x: 0, y: 0, amount: 0 };
 
 /** Draws the cloth: one full-screen triangle, with every thread worked out in the shader. */
 export class Renderer {
@@ -60,7 +62,7 @@ export class Renderer {
   }
 
   /** age: seconds since weaving began. */
-  draw(cloth: Cloth, hand: HandView, age: number): void {
+  draw(cloth: Cloth, hand: HandView, age: number, other = NOBODY): void {
     const { gl, at } = this;
     const { cols, rows } = cloth;
     const { width, height } = gl.canvas;
@@ -80,6 +82,7 @@ export class Renderer {
     gl.uniform1f(at.T, age);
     gl.uniform1f(at.rows, rows);
     gl.uniform3f(at.hand, hand.x, hand.y, hand.amount);
+    gl.uniform3f(at.other, other.x, other.y, other.amount);
     gl.uniform2i(at.grid, cols, rows);
     const [red, green, blue] = cloth.dyes[Dye.weld];
     gl.uniform3f(at.gilt, red / 255, green / 255, blue / 255);

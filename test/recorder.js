@@ -21,9 +21,9 @@ $('layer').click();await W(700);await drag(500);await W(200);$('rec').click();le
 say('layer adds on top',b.ev.length>a.ev.length&&a.ev.every(e=>b.ev.some(f=>JSON.stringify(e)===JSON.stringify(f))),`${a.ev.length} -> ${b.ev.length} events, ${b.ms|0}ms`);
 $('loop').click();starts=[];const n2=b.ev.filter(e=>e[1]===0).length;$('back').click();await W(b.ms*2+500);say('loop repeats',starts.length>=n2*2,`${starts.length} for ${n2} notes`);$('back').click();$('loop').click();
 const s=starts.length;await W(400);say('stop is silent',starts.length===s);
-$('rec').click();await W(200);$('listen').click();await W(1500);$('again').click();await W(900);$('listen').click();$('rec').click();let c=T();
+const old=$('hint').textContent;$('rec').click();await W(200);$('listen').click();await W(1500);$('again').click();await W(900);$('listen').click();$('rec').click();let c=T();
 say('listen and new cloth recorded',c.ev.some(e=>e[1]===3)&&c.ev.some(e=>e[2]==='body')&&c.ev.some(e=>e[2]==='choir'),$('hint').textContent);
-const name=$('hint').textContent;$('back').click();for(let i=0;i<200&&!/ of /.test($('tape').textContent);i++)await W(50);await W(300);const early=$('hint').textContent;await W(c.ms+700);say('playback starts on the old cloth and returns',early!==name&&$('hint').textContent===name,`${early} then ${$('hint').textContent}`);
+const name=$('hint').textContent;$('back').click();for(let i=0;i<200&&$('hint').textContent!==old;i++)await W(50);const early=$('hint').textContent;await W(c.ms+700);say('playback starts on the old cloth and returns',early===old&&early!==name&&$('hint').textContent===name,`${early} then ${$('hint').textContent}`);
 $('keep').click();for(let i=0;i<60&&!blob;i++)await W(100);
 if(blob){const buf=await blob.arrayBuffer(),x=await new OfflineAudioContext(2,44100,44100).decodeAudioData(buf),d=x.getChannelData(0);let p=0,e=0;for(const v of d){p=Math.max(p,Math.abs(v));e+=v*v}say('sound file is valid and audible',p>.5&&p<1,`${x.duration.toFixed(1)}s, peak ${p.toFixed(2)}, rms ${Math.sqrt(e/d.length).toFixed(3)}`)}else say('sound file',false);
 $('fold').click();say('label folds',$('panel').hidden);$('fold').click();

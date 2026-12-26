@@ -1,6 +1,6 @@
 #version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
-uniform vec2 size; uniform float dpr, s, T, rows; uniform vec3 hand, gilt; uniform ivec2 grid;
+uniform vec2 size; uniform float dpr, s, T, rows; uniform vec3 hand, other, gilt; uniform ivec2 grid;
 uniform sampler2D W, F, O;   // warp colour + "warp on top" bit, weft colour, thread offsets and cuts
 out vec4 outc;
 float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -22,6 +22,9 @@ void main(){
   vec2 v=p-hand.xy; float R=s*11.;
   float m=1.-hand.z*exp(-dot(v,v)/(R*R));
   vec2 q=hand.xy+v*m;
+  // a second hand, when two people play
+  vec2 w=p-other.xy; float m2=1.-other.z*exp(-dot(w,w)/(R*R));
+  q-=w*(1.-m2); m*=m2;
   float r=s*.475;
   int ci=int(floor(q.x/s))+1, cj=int(floor(q.y/s))+1, wi=0, fj=0;
   float dw=9., df=9.;

@@ -68,6 +68,9 @@ check('the right key can', (await ask(`/c/${link.id}`, { method: 'DELETE', heade
 await ask(`/c/${extra.id}`, { method: 'DELETE', headers: { authorization: `Bearer ${extra.key}` } });
 if (!process.env.API) check('then it is gone', (await ask(`/c/${link.id}`)).status === 404);
 check('an unknown cloth is missing', (await ask('/c/AAAAAAAAAA')).status === 404);
+// ---- rooms
+await (await import('./rooms.mjs')).default({ vite, check, ask, API, ORIGIN });
+
 const many = await Promise.all(Array.from({ length: 25 }, () => ask('/c', { method: 'POST', body: '{}' })));
 check('too many at once are held back', many.some((m) => m.status === 429));
 await vite.close();

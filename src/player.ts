@@ -93,8 +93,10 @@ export class Player {
 
   private sew(axis: Axis, thread: number, along: number): void {
     const { cloth } = this.stage;
-    if (!cloth.mend(axis, thread, along)) return;
-    this.tape.jot([Kind.mend, axis, thread / cloth.count(axis), along / cloth.length(axis)]);
+    const hole = cloth.holeAt(axis, thread);
+    if (hole === undefined || !cloth.mend(axis, thread, along)) return;
+    // Note where the hole was, not the needle. On a screen with more threads, the needle would be too far away.
+    this.tape.jot([Kind.mend, axis, thread / cloth.count(axis), hole / cloth.length(axis)]);
     this.tape.keep({ cut: [axis, thread, along, 1] });
     this.shake(axis, thread, 0.6);
     const n = this.noteOf(axis, thread);

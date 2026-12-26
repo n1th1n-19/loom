@@ -11,8 +11,12 @@
   "vars": { "SITE": "https://loom.daystack.space" },
   // For a server of your own, delete the id. The first deploy makes a store and writes its id here.
   "kv_namespaces": [{ "binding": "CLOTHS", "id": "3f7ecdbeac6645578d5b6d1f44fade1e" }],
+  // One room for each pair of people playing together.
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "Room" }] },
+  "exports": { "Room": { "type": "durable-object", "storage": "sqlite" } },
   "ratelimits": [
     { "name": "SHARING", "namespace_id": "4101", "simple": { "limit": 10, "period": 60 } },
-    { "name": "OPENING", "namespace_id": "4102", "simple": { "limit": 120, "period": 60 } }
+    { "name": "OPENING", "namespace_id": "4102", "simple": { "limit": 120, "period": 60 } },
+    { "name": "MEETING", "namespace_id": "4103", "simple": { "limit": 10, "period": 60 } }
   ]
 }

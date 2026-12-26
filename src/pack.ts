@@ -1,7 +1,7 @@
 import { readDesign, type Design } from './design';
 import type { DyeIndex } from './dyes';
 import { MOODS, PARTS, SPEED_NAMES, VOICES, type Mood, type Speed, type Voice } from './instruments';
-import { Kind, LONGEST_TAKE_MS, MAX_EVENTS, MAX_STAINS, type Axis, type Cut, type Happening, type Stain, type Take, type TapeEvent, type Worn } from './model';
+import { Kind, LONGEST_TAKE_MS, MAX_CUTS, MAX_EVENTS, MAX_STAINS, type Axis, type Cut, type Happening, type Stain, type Take, type TapeEvent, type Worn } from './model';
 
 /** Places are sent as whole numbers from 0 to this, across the cloth. So a shared cloth is GRID threads each way. */
 export const GRID = 9999;
@@ -20,25 +20,27 @@ export interface Shared {
 }
 
 type Row = number[];
-interface Packed {
+export type PackedEvent = (number | Design)[];
+export interface PackedWorn { design: Design; stains: Row[]; cuts: Row[] }
+interface Packed extends PackedWorn {
   v: 1;
-  design: Design;
-  stains: Row[];
-  cuts: Row[];
   mood: Mood;
   speed: Speed;
   voice: Voice;
-  take?: { design: Design; stains: Row[]; cuts: Row[]; ms: number; ev: (number | Design)[][] };
+  take?: PackedWorn & { ms: number; ev: PackedEvent[] };
 }
 
 const { round } = Math;
-const whole = (v: number) => round(v * GRID);
+export const whole = (v: number) => round(v * GRID);
 const cents = (v: number) => round(v * 100);
 
-const placed = (list: (Stain | Cut)[], n: number, m: number): Row[] =>
-  list.map(([axis, thread, along, last]) => [axis, whole(thread / (axis ? m : n)), whole(along / (axis ? n : m)), last]);
+const placed = <T extends Stain | Cut>(list: T[], n: number, m: number): T[] =>
+  list.map(([axis, thread, along, last]) => [axis, whole(thread / (axis ? m : n)), whole(along / (axis ? n : m)), last] as T);
 
-function packEvent([at, ...e]: TapeEvent): (number | Design)[] {
+/** A cloth of n by m threads, as one of GRID threads each way. */
+export const onGrid = ({ design, stains, cuts }: Worn, n: number, m: number): Worn => ({ design, stains: placed(stains, n, m), cuts: placed(cuts, n, m) });
+
+function packEvent([at, ...e]: TapeEvent): PackedEvent {
   const when = [round(at), e[0]];
   switch (e[0]) {
     case Kind.note:
@@ -54,15 +56,15 @@ function packEvent([at, ...e]: TapeEvent): (number | Design)[] {
   }
 }
 
+export const packEvents = (ev: TapeEvent[]): PackedEvent[] => ev.map(packEvent);
+
 export function pack({ worn, n, m, mood, speed, voice, take }: Shared): string {
-  const packed: Packed = { v: 1, design: worn.design, stains: placed(worn.stains, n, m), cuts: placed(worn.cuts, n, m), mood, speed, voice };
+  const packed: Packed = { v: 1, ...onGrid(worn, n, m), mood, speed, voice };
   if (take) {
     packed.take = {
-      design: take.design,
-      stains: placed(take.stains, take.n, take.m),
-      cuts: placed(take.cuts, take.n, take.m),
+      ...onGrid(take, take.n, take.m),
       ms: round(take.ms),
-      ev: take.ev.map(packEvent),
+      ev: packEvents(take.ev),
     };
   }
   return JSON.stringify(packed);
@@ -98,7 +100,7 @@ const place = (v: unknown) => int(v, 0, GRID);
 const worn = (from: Record<string, unknown>): Worn => ({
   design: design(from.design),
   stains: rows(from.stains, MAX_STAINS).map((s): Stain => [axis(s[0]), place(s[1]), place(s[2]), int(s[3], 0, 5) as DyeIndex]),
-  cuts: rows(from.cuts, 2000).map((c): Cut => [axis(c[0]), place(c[1]), place(c[2]), int(c[3], 0, 1) as 0 | 1]),
+  cuts: rows(from.cuts, MAX_CUTS).map((c): Cut => [axis(c[0]), place(c[1]), place(c[2]), int(c[3], 0, 1) as 0 | 1]),
 });
 
 function happening(e: unknown[]): Happening {
@@ -120,10 +122,25 @@ function happening(e: unknown[]): Happening {
   }
 }
 
+const events = (v: unknown, longest: number) => rows(v, MAX_EVENTS).map((e): TapeEvent => [int(e[0], 0, longest), ...happening(e)]);
+
+/** Run a reader, and give undefined if it finds anything wrong. */
+function checked<T>(read: () => T): T | undefined {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof Wrong || error instanceof SyntaxError) return undefined;
+    throw error;
+  }
+}
+
+export const readEvents = (v: unknown, longest: number): TapeEvent[] | undefined => checked(() => events(v, longest));
+export const readWorn = (v: unknown): Worn | undefined => checked(() => worn((v ?? {}) as Record<string, unknown>));
+
 /** Reads what pack wrote. Anything else, from anyone, gives undefined. */
 export function unpack(text: string): Shared | undefined {
   if (text.length > LARGEST) return undefined;
-  try {
+  return checked(() => {
     const from = JSON.parse(text) as Record<string, unknown> | null;
     if (from?.v !== 1) return undefined;
     const shared: Shared = {
@@ -136,15 +153,12 @@ export function unpack(text: string): Shared | undefined {
     };
     if (from.take !== undefined) {
       const take = (from.take ?? {}) as Record<string, unknown>;
-      const ev = rows(take.ev, MAX_EVENTS).map((e): TapeEvent => [int(e[0], 0, LONGEST_TAKE_MS + 1000), ...happening(e)]);
+      const ev = events(take.ev, LONGEST_TAKE_MS + 1000);
       if (!ev.length) return undefined;
       shared.take = { ...worn(take), ev, ms: int(take.ms, 1, LONGEST_TAKE_MS), n: GRID, m: GRID };
     }
     return shared;
-  } catch (error) {
-    if (error instanceof Wrong || error instanceof SyntaxError) return undefined;
-    throw error;
-  }
+  });
 }
 
 /** Whether a photo's weave is anywhere in it. */

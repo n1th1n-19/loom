@@ -39,7 +39,7 @@ export function readTake(json: string | null): Take | undefined {
   }
 }
 
-const noteOf = (e: Extract<Happening, [typeof Kind.note, ...unknown[]]>): Note => ({ part: e[1], n: e[2], volume: e[3], pan: e[4], mood: e[5] });
+export const noteOf = (e: Extract<Happening, [typeof Kind.note, ...unknown[]]>): Note => ({ part: e[1], n: e[2], volume: e[3], pan: e[4], mood: e[5] });
 
 /** Every note of a take, with its time in milliseconds. */
 export const notesOf = (take: Take): (Note & { at: number })[] =>
@@ -84,6 +84,8 @@ export class Tape {
   onChange: () => void = () => {};
   /** Called just before playback starts. */
   onRoll: () => void = () => {};
+  /** Called with everything done by hand, or by the cloth playing itself. */
+  onJot: (what: Happening, later: number) => void = () => {};
   message = '';
 
   private take = readTake(recall());
@@ -129,8 +131,14 @@ export class Tape {
     return !!this.playing;
   }
 
-  /** Write down something that happened, if recording. `later` is milliseconds from now. */
+  /** Something happened here. `later` is milliseconds from now. */
   jot(what: Happening, later = 0): void {
+    this.onJot(what, later);
+    this.write(what, later);
+  }
+
+  /** Write something down, if recording. */
+  write(what: Happening, later = 0): void {
     const { recording } = this;
     const at = performance.now();
     if (recording && at >= recording.began) recording.ev.push([at - recording.began + later, ...what]);

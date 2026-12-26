@@ -6,7 +6,9 @@ import { MAX_STAINS, type Axis, type Cut, type Stain, type Worn } from './model'
 import { picture } from './pictures';
 
 interface Shake { axis: Axis; thread: number; since: number; size: number; speed: number }
-interface Bleed { axis: Axis; thread: number; along: number; dye: DyeIndex; since: number; was: Uint8Array }
+interface Drop { along: number; dye: DyeIndex; since: number }
+/** Dye spreading on one thread: its colours before, and the drops on it that are still wet, oldest first. */
+interface Bleed { axis: Axis; thread: number; was: Uint8Array; drops: Drop[] }
 
 const SHAKE_SECONDS = 1.8;
 const BLEED_MS = 1600;
@@ -150,7 +152,10 @@ export class Cloth {
     this.shakes.clear();
     this.bleeds.clear();
     for (const [axis, thread, along, dye] of this.stains) {
-      if (thread < this.count(axis)) this.soak(axis, thread, along, dye, 1, this.colours(axis, thread));
+      if (thread >= this.count(axis)) continue;
+      const colours = this.colours(axis, thread);
+      this.soak(colours, along, dye, 1);
+      this.colour(axis, thread, colours);
     }
     this.version++;
   }
@@ -168,7 +173,10 @@ export class Cloth {
 
   /** Let a drop of dye bleed along a thread. */
   stain(axis: Axis, thread: number, along: number, dye: DyeIndex, now = performance.now()): void {
-    this.bleeds.set(key(axis, thread), { axis, thread, along, dye, since: now, was: this.colours(axis, thread) });
+    const id = key(axis, thread);
+    const bleed = this.bleeds.get(id) ?? { axis, thread, was: this.colours(axis, thread), drops: [] };
+    bleed.drops.push({ along, dye, since: now });
+    this.bleeds.set(id, bleed);
     this.stains.push([axis, thread, along, dye]);
     if (this.stains.length > MAX_STAINS) this.stains.shift();
   }
@@ -176,6 +184,12 @@ export class Cloth {
   /** A cut thread makes no sound until it is mended. */
   isCut(axis: Axis, thread: number): boolean {
     return this.cuts.get(key(axis, thread))?.[3] === 0;
+  }
+
+  /** How far along a cut thread its hole is, or undefined if it has none. */
+  holeAt(axis: Axis, thread: number): number | undefined {
+    const cut = this.cuts.get(key(axis, thread));
+    return cut && !cut[3] ? cut[2] : undefined;
   }
 
   /** Snip a thread. Returns whether there was anything to cut. */
@@ -210,10 +224,17 @@ export class Cloth {
       busy = true;
     }
     for (const [id, b] of this.bleeds) {
-      const t = calm ? 1 : clamp((now - b.since) / BLEED_MS, 0, 1);
-      this.soak(b.axis, b.thread, b.along, b.dye, t, b.was);
-      if (t >= 1) this.bleeds.delete(id);
-      else busy = true;
+      const age = ({ since }: Drop) => (calm ? 1 : clamp((now - since) / BLEED_MS, 0, 1));
+      // Drops dry in the order they fell, so the thread ends up as it would if woven again.
+      while (b.drops.length && age(b.drops[0]) >= 1) {
+        const { along, dye } = b.drops.shift()!;
+        this.soak(b.was, along, dye, 1);
+      }
+      const colours = b.was.slice();
+      for (const drop of b.drops) this.soak(colours, drop.along, drop.dye, age(drop));
+      this.colour(b.axis, b.thread, colours);
+      if (b.drops.length) busy = true;
+      else this.bleeds.delete(id);
     }
     return busy;
   }
@@ -254,17 +275,23 @@ export class Cloth {
     return out;
   }
 
-  /** Dye a thread as it looks a fraction t of the way through bleeding, starting from its old colours. */
-  private soak(axis: Axis, thread: number, middle: number, dye: DyeIndex, t: number, was: Uint8Array): void {
+  private colour(axis: Axis, thread: number, colours: Uint8Array): void {
     const into = axis ? this.weft : this.warp;
-    const colour = this.pot[dye];
-    const spread = 3 + 20 * Math.sqrt(t);
-    const end = Math.min(this.length(axis), middle + 63);
-    for (let c = Math.max(0, middle - 62); c < end; c++) {
-      const wet = 0.9 * Math.min(1, t * 3) * Math.exp(-(((c - middle) / spread) ** 2));
+    for (let c = 0; c * 3 < colours.length; c++) {
       const k = this.at(axis, thread, c);
-      for (let n = 0; n < 3; n++) into[k + n] = was[c * 3 + n] * (1 - wet) + colour[n] * wet;
+      for (let n = 0; n < 3; n++) into[k + n] = colours[c * 3 + n];
     }
     this.version++;
+  }
+
+  /** Add a drop of dye to a thread's colours, a fraction t of the way through spreading. */
+  private soak(colours: Uint8Array, middle: number, dye: DyeIndex, t: number): void {
+    const colour = this.pot[dye];
+    const spread = 3 + 20 * Math.sqrt(t);
+    const end = Math.min(colours.length / 3, middle + 63);
+    for (let c = Math.max(0, middle - 62); c < end; c++) {
+      const wet = 0.9 * Math.min(1, t * 3) * Math.exp(-(((c - middle) / spread) ** 2));
+      for (let n = 0; n < 3; n++) colours[c * 3 + n] = colours[c * 3 + n] * (1 - wet) + colour[n] * wet;
+    }
   }
 }
