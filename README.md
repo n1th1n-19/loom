@@ -2,6 +2,8 @@
 
 A full-screen woven cloth you can play like an instrument. It weaves itself, parts around your hand, sounds when you pluck it, and keeps the dye you leave behind.
 
+**Play it at [loom.daystack.space](https://loom.daystack.space).**
+
 ![Loom: a low sun over water, woven in red, indigo and linen](preview.png)
 
 ## Run it
