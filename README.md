@@ -4,9 +4,18 @@ A full-screen woven cloth you can play like an instrument. It weaves itself, par
 
 ![Loom: a low sun over water, woven in red, indigo and linen](preview.png)
 
-## Open it
+## Run it
 
-Open `index.html` in a browser with WebGL 2. There is nothing to install or build. To host it, put `index.html` and `voices.js` in the same folder on any static host.
+You need Node 22 or newer, pnpm, and a browser with WebGL 2.
+
+```sh
+pnpm install
+pnpm dev      # work on it, with live reload
+pnpm build    # type-check, then build into dist/
+pnpm preview  # serve the build
+```
+
+To host it, upload everything in `dist/` to any static host. It works from any folder, but it must be served: opening `dist/index.html` straight from disk won't load the script.
 
 ## Play it
 
@@ -28,10 +37,23 @@ Your latest take stays in this browser. Recording a new one replaces it.
 
 ## How it works
 
-| File | What it holds |
+TypeScript in strict mode, Tailwind CSS 4 and Vite. Nothing else is needed at run time.
+
+| File in `src/` | What it does |
 |---|---|
-| `index.html` | Everything except the recordings: a WebGL 2 shader draws the threads, and Web Audio makes the instruments |
-| `voices.js` | 27 short recordings of people, as base64 MP3, loaded on the first touch |
+| `main.ts` | Connects the pointer, keyboard and label to everything else |
+| `stage.ts` | Owns the canvas, and redraws only while something moves |
+| `cloth.ts` | The threads: their colours, weave, trembling and dye |
+| `pictures.ts` | The 12 pictures, each a function from a point to a dye |
+| `dyes.ts` | The five sets of dyes |
+| `renderer.ts`, `cloth.frag.glsl` | Draw every thread in a WebGL 2 shader |
+| `player.ts` | Turns touches, and the picture itself, into notes |
+| `instruments.ts` | Makes each instrument's notes from scratch |
+| `sound.ts` | Plays notes and recordings, and writes WAV files |
+| `tape.ts` | Records, layers, loops and plays back |
+| `recordings/` | 27 short recordings of people |
+
+To add a picture, write its function in `pictures.ts` and add it to `PICTURES`.
 
 ## Credits
 

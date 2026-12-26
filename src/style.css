@@ -1,0 +1,19 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-ground: #16090f;
+  --color-linen: #eadfc6;
+  --color-indigo: #1b2a60;
+  --color-madder: #a31f2c;
+  --font-sans: 'Alegreya Sans', Candara, sans-serif;
+  --font-stitch: 'Jacquard 24', Georgia, serif;
+}
+
+@layer components {
+  .action {
+    @apply min-h-11 cursor-pointer whitespace-nowrap font-bold underline underline-offset-4 hover:text-madder focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-madder;
+  }
+  .credit {
+    @apply underline hover:text-madder focus-visible:outline-2 focus-visible:outline-madder;
+  }
+}
