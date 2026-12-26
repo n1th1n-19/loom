@@ -55,7 +55,8 @@ export default async function rooms({ vite, check, ask, API, ORIGIN }) {
   let r = await ask('/r', { method: 'POST', body: JSON.stringify({ cloth: 'one', worn: worn(19) }) });
   const { code } = await r.json();
   check('a room is opened', r.status === 201 && /^\w{10}$/.test(code));
-  check('nonsense opens no room', (await ask('/r', { method: 'POST', body: '{"cloth":"x"}' })).status === 400);
+  r = await ask('/r', { method: 'POST', body: '{"cloth":"x"}' });
+  check('nonsense opens no room', r.status === 400, r.status);
   check('other sites cannot enter', (await enter(code, 'evil', 'https://example.com')).closed === 1006);
   check('an unknown room says so', (await enter('AAAAAAAAAA', 'a')).closed === 4004);
 
@@ -92,6 +93,6 @@ export default async function rooms({ vite, check, ask, API, ORIGIN }) {
   again.socket.close();
   await settle();
   const later = await enter(code, 'd');
-  check('an empty room keeps its cloth', JSON.stringify(here(later)) === JSON.stringify(kept));
+  check('an empty room keeps its cloth', JSON.stringify(here(later)) === JSON.stringify(kept), here(later) ? JSON.stringify(here(later).worn.stains) : `closed ${later.closed}`);
   later.socket.close();
 }
