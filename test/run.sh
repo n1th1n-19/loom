@@ -18,7 +18,7 @@ ab() { timeout 90 agent-browser "$@"; }
 # page <name> <width> <height> <script> [what to run before loading the page again] [address ending]
 page() {
   export AGENT_BROWSER_SESSION="loom-$1-$$"
-  ab --args "--autoplay-policy=no-user-gesture-required" open "$site$6" > /dev/null 2>&1
+  ab --args "--autoplay-policy=no-user-gesture-required${BROWSER_ARGS:+,$BROWSER_ARGS}" open "$site$6" > /dev/null 2>&1
   ab set viewport "$2" "$3" > /dev/null
   if [ -n "$5" ]; then ab eval "$5" > /dev/null; ab reload > /dev/null; fi
   # The label shows the cloth's name once the page's script is running.
